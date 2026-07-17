@@ -358,221 +358,185 @@ const App: React.FC = () => {
 
         {/* ============ THE HERO MURAL: Slide-Scribbler Contraption ============ */}
         <div className="wrap max-w-6xl mt-12">
-          <svg className="w-full h-auto border-2 border-solid border-current rounded-[20px_10px_25px_15px/15px_25px_10px_20px] bg-[var(--paper-card)]" viewBox="0 0 1200 520" role="img" aria-label="A wobbly machine where tiny animals read text and paint whiteboard slides hanging on a clothesline.">
-            {/* Sky blobs */}
-            <ellipse cx="180" cy="80" rx="120" ry="35" fill="var(--wash-a)" />
-            <ellipse cx="1020" cy="70" rx="140" ry="40" fill="var(--wash-a)" />
-            <ellipse cx="600" cy="50" rx="80" ry="25" fill="var(--wash-b)" />
+          <svg className="w-full h-auto border-2 border-solid border-current rounded-[20px_10px_25px_15px/15px_25px_10px_20px] bg-white" viewBox="0 0 1000 640" role="img" aria-label="A hand-drawn whiteboard slide explaining the CarouselGen process.">
+            {/* Whiteboard shiny background reflection blobs */}
+            <ellipse cx="150" cy="80" rx="90" ry="25" fill="var(--wash-a)" opacity="0.3" filter="url(#wob1)"/>
             
-            {/* Sun */}
-            <g filter="url(#wob2)">
-              <circle cx="1140" cy="70" r="30" fill="var(--paint-b)" fill-opacity="0.8" />
-              <circle cx="1136" cy="66" r="30" fill="none" stroke="var(--ink)" stroke-width="2.8" />
-              <g stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round">
-                <line x1="1136" y1="20" x2="1136" y2="30"/><line x1="1136" y1="102" x2="1136" y2="112"/>
-                <line x1="1090" y1="66" x2="1100" y2="66"/><line x1="1172" y1="66" x2="1182" y2="66"/>
-              </g>
+            {/* Whiteboard Stand & Frame (sleek hand-drawn legs) */}
+            <g stroke="var(--ink)" stroke-width="4" stroke-linecap="round" fill="none" filter="url(#wob2)">
+              {/* Stand legs */}
+              <line x1="200" y1="580" x2="150" y2="630" />
+              <line x1="800" y1="580" x2="850" y2="630" />
+              {/* Tray holder */}
+              <path d="M120 580 L 880 580" stroke-width="5" />
+            </g>
+            
+            {/* Wobbly Pen Tray markers */}
+            <g stroke="var(--ink)" stroke-width="2" stroke-linecap="round" filter="url(#wob3)">
+              {/* Blue Marker */}
+              <rect x="420" y="572" width="22" height="7" rx="1" fill="var(--paint-a)"/>
+              <line x1="438" y1="572" x2="438" y2="579"/>
+              {/* Red Marker */}
+              <rect x="450" y="571" width="22" height="7" rx="1" fill="var(--paint-b)"/>
+              <line x1="468" y1="571" x2="468" y2="578"/>
+              {/* Black Marker */}
+              <rect x="480" y="573" width="22" height="7" rx="1" fill="var(--ink)"/>
+              <line x1="498" y1="573" x2="498" y2="580"/>
+              {/* Eraser */}
+              <rect x="520" y="567" width="36" height="12" rx="2" fill="var(--paper-card)"/>
+              <rect x="520" y="575" width="36" height="4" fill="var(--ink)"/>
             </g>
 
-            {/* Ground Wash */}
-            <path d="M0 450 Q 300 420 600 445 T 1200 440 L 1200 520 L 0 520 Z" fill="var(--wash-c)"/>
-
-            {/* Text ideas entering the funnels */}
-            <g stroke="var(--ink)" stroke-width="2.2" fill="var(--paper-card)">
-              <g className="bob">
-                <rect x="210" y="150" width="22" height="30" rx="2" transform="rotate(-10 220 165)" filter="url(#wob3)"/>
-                <line x1="214" y1="160" x2="228" y2="160" opacity="0.6"/>
-                <line x1="214" y1="166" x2="226" y2="166" opacity="0.6"/>
-                <line x1="214" y1="172" x2="228" y2="172" opacity="0.6"/>
-              </g>
-              <g className="bob2">
-                <rect x="290" y="110" width="24" height="32" rx="2" transform="rotate(15 300 125)" filter="url(#wob2)"/>
-                <line x1="295" y1="120" x2="309" y2="120" opacity="0.6"/>
-                <line x1="295" y1="126" x2="307" y2="126" opacity="0.6"/>
-                <line x1="295" y1="132" x2="309" y2="132" opacity="0.6"/>
-              </g>
-              <g className="bob3">
-                <rect x="370" y="170" width="28" height="20" rx="4" transform="rotate(-5 384 180)" filter="url(#wob1)"/>
-                <path d="M380 190 l-4 6 l1 -6" fill="var(--paper-card)"/>
-                <circle cx="378" cy="180" r="1.5" fill="var(--ink)"/>
-                <circle cx="384" cy="180" r="1.5" fill="var(--ink)"/>
-                <circle cx="390" cy="180" r="1.5" fill="var(--ink)"/>
-              </g>
-            </g>
-
-            {/* Pip the bird with net */}
-            <g filter="url(#wob3)">
-              <g className="sway">
-                <circle cx="320" cy="235" r="24" fill="var(--paint-a)" fill-opacity="0.85"/>
-                <circle cx="317" cy="232" r="24" fill="none" stroke="var(--ink)" stroke-width="3"/>
-                <circle cx="326" cy="226" r="2.5" fill="var(--ink)"/>
-                <path d="M338 232 l14 5 l-14 5 z" fill="var(--paint-b)" stroke="var(--ink)" stroke-width="2.4"/>
-                <path d="M302 242 q-12 6 -6 16" fill="none" stroke="var(--ink)" stroke-width="3"/>
-                <line x1="312" y1="256" x2="310" y2="278" stroke="var(--ink)" stroke-width="2.8"/>
-                <line x1="326" y1="256" x2="328" y2="278" stroke="var(--ink)" stroke-width="2.8"/>
-              </g>
-              {/* Net */}
-              <line x1="340" y1="220" x2="385" y2="176" stroke="var(--ink)" stroke-width="3"/>
-              <ellipse cx="397" cy="168" rx="16" ry="11" fill="none" stroke="var(--ink)" stroke-width="2.8" transform="rotate(-30 397 168)"/>
-            </g>
-
-            {/* ============ THE MACHINE BODY ============ */}
+            {/* Board Title */}
             <g filter="url(#wob1)">
-              {/* Funnel */}
-              <path d="M480 242 Q 520 230 540 242 L 540 272 Q 520 280 484 276 Q 450 270 450 256 Z" fill="var(--paint-b)" fill-opacity="0.8"/>
-              <path d="M477 238 Q 520 226 540 238 L 540 270 Q 520 278 482 274 Q 446 268 446 253 Z" fill="none" stroke="var(--ink)" stroke-width="3"/>
-              <ellipse cx="450" cy="255" rx="8" ry="15" fill="var(--paper)" stroke="var(--ink)" stroke-width="2.6"/>
-
-              {/* Main Machine Box */}
-              <rect x="540" y="188" width="240" height="180" fill="var(--paint-a)" fill-opacity="0.5" />
-              <rect x="536" y="184" width="248" height="188" fill="none" stroke="var(--ink)" stroke-width="3.4"/>
-              
-              {/* Roof */}
-              <path d="M526 184 L 660 148 L 794 184 Z" fill="var(--wash-b)" stroke="var(--ink)" stroke-width="3"/>
-              
-              {/* Chimney */}
-              <rect x="710" y="126" width="24" height="30" fill="var(--paint-c)" fill-opacity="0.8" stroke="var(--ink)" stroke-width="2.8"/>
-              <g fill="var(--ink)" opacity="0.35">
-                <circle className="puff" cx="722" cy="112" r="8"/>
-                <circle className="puff p2" cx="728" cy="104" r="6"/>
-              </g>
-
-              {/* Gears inside cutout */}
-              <circle cx="630" cy="265" r="50" fill="var(--paper)" stroke="var(--ink)" stroke-width="3"/>
-              <g className="crank">
-                <circle cx="610" cy="255" r="14" fill="var(--paint-b)" fill-opacity="0.85" stroke="var(--ink)" stroke-width="2.5"/>
-                <circle cx="610" cy="255" r="4" fill="var(--ink)"/>
-              </g>
-              <g className="crank" style={{ animationDirection: 'reverse', animationDuration: '3.5s' }}>
-                <circle cx="645" cy="280" r="18" fill="var(--paint-c)" fill-opacity="0.85" stroke="var(--ink)" stroke-width="2.5"/>
-                <circle cx="645" cy="280" r="4" fill="var(--ink)"/>
-              </g>
-              
-              {/* Output slot */}
-              <rect x="768" y="270" width="12" height="40" fill="var(--ink)" opacity="0.8"/>
-
-              {/* Crank wheel */}
-              <g className="crank">
-                <circle cx="536" cy="330" r="22" fill="var(--paint-c)" fill-opacity="0.8" stroke="var(--ink)" stroke-width="3"/>
-                <line x1="536" y1="310" x2="536" y2="350" stroke="var(--ink)" stroke-width="2.5"/>
-                <line x1="516" y1="330" x2="556" y2="330" stroke="var(--ink)" stroke-width="2.5"/>
-              </g>
+              {/* Highlighter wash under title */}
+              <rect x="260" y="32" width="480" height="48" fill="var(--wash-a)" rx="10"/>
+              <text x="500" y="65" font-family="Shantell Sans, Kalam" font-size="28" font-weight="extrabold" fill="var(--ink)" text-anchor="middle">
+                HOW CAROUSELGEN WORKS
+              </text>
+              {/* Double underline */}
+              <path d="M 280 88 Q 500 95 720 88" fill="none" stroke="var(--ink)" stroke-width="2.5"/>
+              <path d="M 310 93 Q 500 98 690 93" fill="none" stroke="var(--ink)" stroke-width="1.8" opacity="0.6"/>
             </g>
 
-            {/* Moss the bear cranking */}
+            {/* Step 1: Input Post */}
             <g filter="url(#wob2)">
-              <ellipse cx="482" cy="370" rx="24" ry="28" fill="var(--paint-b)" fill-opacity="0.85" stroke="var(--ink)" stroke-width="3"/>
-              <circle cx="480" cy="328" r="16" fill="var(--paint-b)" fill-opacity="0.9" stroke="var(--ink)" stroke-width="3"/>
-              {/* Ears */}
-              <circle cx="468" cy="316" r="5" fill="var(--paint-b)" stroke="var(--ink)" stroke-width="2"/>
-              <circle cx="492" cy="316" r="5" fill="var(--paint-b)" stroke="var(--ink)" stroke-width="2"/>
-              {/* Eyes */}
-              <circle cx="474" cy="326" r="2" fill="var(--ink)"/><circle cx="484" cy="326" r="2" fill="var(--ink)"/>
-              <path d="M476 333 q4 3 8 0" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round"/>
-              {/* Overalls */}
-              <rect x="466" y="358" width="28" height="20" fill="var(--paint-c)" fill-opacity="0.8" stroke="var(--ink)" stroke-width="2.4"/>
-              {/* Arm reaching to crank */}
-              <path d="M496 354 Q 520 342 532 332" fill="none" stroke="var(--ink)" stroke-width="3.4" stroke-linecap="round"/>
-              <line x1="472" y1="398" x2="470" y2="420" stroke="var(--ink)" stroke-width="3.2"/>
-              <line x1="488" y1="398" x2="490" y2="420" stroke="var(--ink)" stroke-width="3.2"/>
-            </g>
-
-            {/* Clothesline with drying slides */}
-            <g filter="url(#wob1)">
-              <path d="M780 270 Q 940 290 1100 266" fill="none" stroke="var(--ink)" stroke-width="2.6"/>
-              <line x1="1100" y1="266" x2="1100" y2="430" stroke="var(--ink)" stroke-width="3.4"/>
+              <rect x="60" y="150" width="190" height="340" rx="8" fill="var(--paper-card)" stroke="var(--ink)" stroke-width="3"/>
+              <rect x="80" y="170" width="150" height="28" fill="var(--wash-b)" rx="4" opacity="0.5"/>
+              <text x="155" y="190" font-family="Shantell Sans, Kalam" font-size="16" font-weight="bold" fill="var(--ink)" text-anchor="middle">1. INPUT POST</text>
               
-              {/* Slide 1 */}
-              <g className="sway">
-                <line x1="830" y1="278" x2="830" y2="292" stroke="var(--ink)" stroke-width="2.4"/>
-                <rect x="806" y="292" width="48" height="36" fill="var(--paper-card)" stroke="var(--ink)" stroke-width="2.6"/>
-                <ellipse cx="830" cy="310" rx="8" ry="8" fill="var(--wash-a)" stroke="var(--ink)" stroke-dasharray="2 2" stroke-width="1.5"/>
-              </g>
-              {/* Slide 2 */}
-              <g className="sway" style={{ animationDelay: '0.8s' }}>
-                <line x1="910" y1="282" x2="910" y2="296" stroke="var(--ink)" stroke-width="2.4"/>
-                <rect x="886" y="296" width="48" height="36" fill="var(--paper-card)" stroke="var(--ink)" stroke-width="2.6"/>
-                <path d="M894 322 l8 -12 l8 6 l10 -10" fill="none" stroke="var(--paint-b)" stroke-width="2.5"/>
-              </g>
-              {/* Slide 3 */}
-              <g className="sway" style={{ animationDelay: '1.6s' }}>
-                <line x1="990" y1="284" x2="990" y2="298" stroke="var(--ink)" stroke-width="2.4"/>
-                <rect x="966" y="298" width="48" height="36" fill="var(--paper-card)" stroke="var(--ink)" stroke-width="2.6"/>
-                <rect x="974" y="306" width="32" height="20" fill="none" stroke="var(--ink)" stroke-width="2"/>
-                <line x1="978" y1="316" x2="1002" y2="316" stroke="var(--paint-c)" stroke-width="2"/>
-              </g>
-              {/* Slide 4 (Being painted) */}
-              <g>
-                <line x1="1060" y1="280" x2="1060" y2="294" stroke="var(--ink)" stroke-width="2.4"/>
-                <rect x="1036" y="294" width="48" height="36" fill="var(--paper-card)" stroke="var(--ink)" stroke-width="2.6"/>
-                <path d="M1044 316 q10 -8 20 -2" fill="none" stroke="var(--paint-a)" stroke-width="3"/>
-              </g>
+              {/* Notepad Doodle */}
+              <rect x="90" y="225" width="130" height="130" rx="4" fill="white" stroke="var(--ink)" stroke-width="2"/>
+              <line x1="90" y1="245" x2="220" y2="245" stroke="var(--ink)" stroke-width="2.2"/>
+              {/* Written lines */}
+              <line x1="105" y1="265" x2="205" y2="265" stroke="var(--ink)" stroke-width="1.8" stroke-dasharray="100 100" opacity="0.7"/>
+              <line x1="105" y1="285" x2="190" y2="285" stroke="var(--ink)" stroke-width="1.8" stroke-dasharray="100 100" opacity="0.7"/>
+              <line x1="105" y1="305" x2="205" y2="305" stroke="var(--ink)" stroke-width="1.8" stroke-dasharray="100 100" opacity="0.7"/>
+              <line x1="105" y1="325" x2="175" y2="325" stroke="var(--ink)" stroke-width="1.8" stroke-dasharray="100 100" opacity="0.7"/>
+              {/* Plus sign screenshot indicator */}
+              <circle cx="195" cy="325" r="14" fill="var(--paint-a)" fill-opacity="0.3" stroke="var(--paint-a)" stroke-width="1.8" stroke-dasharray="3 2"/>
+              <path d="M190 325 h10 M195 320 v10" stroke="var(--ink)" stroke-width="2"/>
+
+              {/* Text Description */}
+              <text x="155" y="390" font-family="Nunito" font-size="13" fill="var(--ink-soft)" text-anchor="middle">
+                <tspan x="155" dy="0">Paste your raw post</tspan>
+                <tspan x="155" dy="18">text or drop in data</tspan>
+                <tspan x="155" dy="18">concept screenshots</tspan>
+              </text>
             </g>
 
-            {/* Juno the cat painting slide 4 */}
+            {/* Connection Arrow 1-2 */}
+            <path d="M 260 320 Q 275 305 290 320" fill="none" stroke="var(--paint-a)" stroke-width="3.5" marker-end="url(#arr2)" filter="url(#wob1)"/>
+
+            {/* Step 2: AI Plan & Storyboard */}
+            <g filter="url(#wob1)">
+              <rect x="290" y="150" width="190" height="340" rx="8" fill="var(--paper-card)" stroke="var(--ink)" stroke-width="3"/>
+              <rect x="310" y="170" width="150" height="28" fill="var(--wash-a)" rx="4" opacity="0.5"/>
+              <text x="385" y="190" font-family="Shantell Sans, Kalam" font-size="16" font-weight="bold" fill="var(--ink)" text-anchor="middle">2. AI PLAN</text>
+
+              {/* Storyboard cards doodle */}
+              <g transform="translate(315, 230)" stroke="var(--ink)" stroke-width="2" fill="white">
+                {/* Back card */}
+                <rect x="15" y="-10" width="100" height="90" rx="4" transform="rotate(-6 50 45)" fill="var(--paper)"/>
+                {/* Middle card */}
+                <rect x="8" y="-4" width="100" height="90" rx="4" transform="rotate(4 50 45)" fill="var(--paper)"/>
+                {/* Front card */}
+                <rect x="0" y="5" width="100" height="90" rx="4" fill="white" filter="url(#wob3)"/>
+                <text x="50" y="32" font-family="Patrick Hand, cursive" font-size="15" font-weight="bold" fill="var(--ink)" text-anchor="middle" stroke="none">Slide Flow</text>
+                <line x1="15" y1="46" x2="85" y2="46" stroke="var(--paint-a)" stroke-width="2"/>
+                <line x1="15" y1="58" x2="70" y2="58" stroke="var(--paint-a)" stroke-width="2"/>
+                <circle cx="50" cy="78" r="6" fill="var(--paint-b)" stroke="var(--ink)" stroke-width="1.5"/>
+              </g>
+
+              {/* Text Description */}
+              <text x="385" y="390" font-family="Nunito" font-size="13" fill="var(--ink-soft)" text-anchor="middle">
+                <tspan x="385" dy="0">Gemini 2.5 Flash</tspan>
+                <tspan x="385" dy="18">structures a wobbly</tspan>
+                <tspan x="385" dy="18">7-9 slide sequence</tspan>
+                <tspan x="385" dy="18">and diagram ideas</tspan>
+              </text>
+            </g>
+
+            {/* Connection Arrow 2-3 */}
+            <path d="M 490 320 Q 505 335 520 320" fill="none" stroke="var(--paint-b)" stroke-width="3.5" marker-end="url(#arr2)" filter="url(#wob2)"/>
+
+            {/* Step 3: Vision QA Checker */}
             <g filter="url(#wob3)">
-              {/* Stool */}
-              <line x1="1010" y1="380" x2="1004" y2="430" stroke="var(--ink)" stroke-width="3"/>
-              <line x1="1030" y1="380" x2="1036" y2="430" stroke="var(--ink)" stroke-width="3"/>
-              <line x1="1000" y1="380" x2="1040" y2="380" stroke="var(--ink)" stroke-width="3.4"/>
-              {/* Body */}
-              <ellipse cx="1020" cy="358" rx="16" ry="22" fill="var(--paper-card)" stroke="var(--ink)" stroke-width="3"/>
-              <circle cx="1025" cy="328" r="13" fill="var(--paper-card)" stroke="var(--ink)" stroke-width="3"/>
-              {/* Ears */}
-              <path d="M1016 318 l-4 -9 l8 5 Z" fill="var(--paper-card)" stroke="var(--ink)" stroke-width="2.2"/>
-              <path d="M1032 316 l5 -8 l2 10 Z" fill="var(--paper-card)" stroke="var(--ink)" stroke-width="2.2"/>
-              {/* Eyes & Smile */}
-              <circle cx="1022" cy="326" r="1.8" fill="var(--ink)"/><circle cx="1030" cy="326" r="1.8" fill="var(--ink)"/>
-              <path d="M1023 332 q3 2 6 -1" fill="none" stroke="var(--ink)" stroke-width="2"/>
-              {/* Beret */}
-              <path d="M1014 316 q10 -10 22 -2 q-11 -3 -22 2 Z" fill="var(--paint-b)" stroke="var(--ink)" stroke-width="2.2"/>
-              {/* Brush arm */}
-              <path d="M1032 344 Q 1044 332 1048 320" fill="none" stroke="var(--ink)" stroke-width="3"/>
-              <line x1="1048" y1="320" x2="1054" y2="312" stroke="var(--paint-b)" stroke-width="4"/>
-              {/* Tail */}
-              <path d="M1008 372 q-14 6 -10 20" fill="none" stroke="var(--ink)" stroke-width="3"/>
-              <circle cx="997" cy="394" r="3.5" fill="var(--paint-a)"/>
+              <rect x="520" y="150" width="190" height="340" rx="8" fill="var(--paper-card)" stroke="var(--ink)" stroke-width="3"/>
+              <rect x="540" y="170" width="150" height="28" fill="var(--wash-c)" rx="4" opacity="0.5"/>
+              <text x="615" y="190" font-family="Shantell Sans, Kalam" font-size="16" font-weight="bold" fill="var(--ink)" text-anchor="middle">3. SKETCH & QA</text>
+
+              {/* Whiteboard sketch + QA Eye doodle */}
+              <g transform="translate(545, 220)" stroke="var(--ink)" stroke-width="2" fill="none">
+                {/* Sketch Frame */}
+                <rect x="5" y="10" width="110" height="85" rx="3" fill="white"/>
+                {/* Visual Chart inside */}
+                <circle cx="60" cy="48" r="16" fill="var(--wash-c)" stroke="var(--ink)" stroke-width="1.8"/>
+                <line x1="60" y1="48" x2="60" y2="28" stroke="var(--paint-b)" stroke-width="1.8"/>
+                <line x1="60" y1="48" x2="72" y2="58" stroke="var(--paint-b)" stroke-width="1.8"/>
+                
+                {/* Eye scanning overhead */}
+                <path d="M 35 110 Q 60 90 85 110 Q 60 120 35 110 Z" fill="var(--paper-card)" stroke="var(--ink)" stroke-width="2" filter="url(#wob2)"/>
+                <circle cx="60" cy="107" r="5.5" fill="var(--paint-a)" stroke="var(--ink)" stroke-width="1.5"/>
+                <circle cx="62" cy="105" r="1.5" fill="white" stroke="none"/>
+                {/* Laser scan lines */}
+                <line x1="50" y1="90" x2="55" y2="100" stroke="var(--paint-c)" stroke-width="1.5" stroke-dasharray="2 2" opacity="0.6"/>
+                <line x1="70" y1="90" x2="65" y2="100" stroke="var(--paint-c)" stroke-width="1.5" stroke-dasharray="2 2" opacity="0.6"/>
+              </g>
+
+              {/* Loop arrow indicating self-correction */}
+              <path d="M 685 240 Q 705 210 655 212" fill="none" stroke="var(--paint-b)" stroke-width="2" marker-end="url(#arr2)"/>
+              <text x="685" y="210" font-family="Patrick Hand, cursive" font-size="12" fill="var(--paint-b)" text-anchor="middle" font-weight="bold">Typo? Re-draw!</text>
+
+              {/* Text Description */}
+              <text x="615" y="390" font-family="Nunito" font-size="13" fill="var(--ink-soft)" text-anchor="middle">
+                <tspan x="615" dy="0">Vision spelling QA</tspan>
+                <tspan x="615" dy="18">self-corrects typos</tspan>
+                <tspan x="615" dy="18">and sketches slides</tspan>
+                <tspan x="615" dy="18">up to 3 QA attempts</tspan>
+              </text>
             </g>
 
-            {/* Jokes in corners */}
-            {/* Mouse sleeping on eraser */}
-            <g filter="url(#wob2)" transform="translate(860, 390)">
-              <rect x="0" y="15" width="45" height="20" fill="var(--paper-card)" stroke="var(--ink)" stroke-width="2.6"/>
-              <path d="M15 15 q15 -8 30 0" fill="none" stroke="var(--ink)" stroke-width="1.8" stroke-dasharray="3 3"/>
-              <ellipse cx="22" cy="13" rx="10" ry="7" fill="var(--paint-c)" fill-opacity="0.8" stroke="var(--ink)" stroke-width="2"/>
-              <circle cx="12" cy="7" r="4.5" fill="var(--paint-c)" stroke="var(--ink)" stroke-width="1.8"/>
-              <path d="M32 15 q8 0 10 -6" fill="none" stroke="var(--ink)" stroke-width="2"/>
+            {/* Connection Arrow 3-4 */}
+            <path d="M 720 320 Q 735 305 750 320" fill="none" stroke="var(--paint-c)" stroke-width="3.5" marker-end="url(#arr2)" filter="url(#wob3)"/>
+
+            {/* Step 4: Export to PDF */}
+            <g filter="url(#wob2)">
+              <rect x="750" y="150" width="190" height="340" rx="8" fill="var(--paper-card)" stroke="var(--ink)" stroke-width="3"/>
+              <rect x="770" y="170" width="150" height="28" fill="var(--wash-a)" rx="4" opacity="0.5"/>
+              <text x="845" y="190" font-family="Shantell Sans, Kalam" font-size="16" font-weight="bold" fill="var(--ink)" text-anchor="middle">4. EXPORT PDF</text>
+
+              {/* Document stack with download arrow doodle */}
+              <g transform="translate(785, 235)" stroke="var(--ink)" stroke-width="2" fill="white">
+                <rect x="12" y="-12" width="76" height="100" rx="3" fill="var(--paper)" transform="rotate(-6 50 50)"/>
+                <rect x="5" y="-5" width="76" height="100" rx="3" fill="var(--paper)" transform="rotate(3 50 50)"/>
+                <rect x="0" y="0" width="76" height="100" rx="3" fill="white" filter="url(#wob1)"/>
+                
+                {/* PDF badge */}
+                <rect x="10" y="70" width="24" height="16" rx="2" fill="var(--paint-b)" stroke="var(--ink)" stroke-width="1.8"/>
+                <text x="22" y="82" font-family="Shantell Sans, cursive" font-size="9" font-weight="bold" fill="var(--ink)" text-anchor="middle" stroke="none">PDF</text>
+                
+                {/* Downward Arrow */}
+                <g stroke="var(--paint-c)" stroke-width="4.5" stroke-linecap="round" fill="none">
+                  <line x1="52" y1="20" x2="52" y2="55"/>
+                  <path d="M42 45 L52 55 L62 45"/>
+                </g>
+              </g>
+
+              {/* Text Description */}
+              <text x="845" y="390" font-family="Nunito" font-size="13" fill="var(--ink-soft)" text-anchor="middle">
+                <tspan x="845" dy="0">Downloads a compiled</tspan>
+                <tspan x="845" dy="18">PDF in 3:4 aspect</tspan>
+                <tspan x="845" dy="18">ratio ready to upload</tspan>
+                <tspan x="845" dy="18">straight to LinkedIn</tspan>
+              </text>
             </g>
-            {/* Worm in Apple */}
-            <g filter="url(#wob2)" transform="translate(100, 380)">
-              <circle cx="20" cy="20" r="16" fill="var(--paint-b)" fill-opacity="0.85" stroke="var(--ink)" stroke-width="2.8"/>
-              <path d="M20 4 q2 -7 7 -8" fill="none" stroke="var(--paint-c)" stroke-width="3"/>
-              <circle cx="30" cy="15" r="5" fill="var(--paper)" stroke="var(--ink)" stroke-width="2"/>
-              <circle cx="30" cy="15" r="2.5" fill="var(--paint-c)" stroke="var(--ink)" stroke-width="1.5"/>
-            </g>
-            {/* Coffee cup LLM Tears */}
-            <g filter="url(#wob3)" transform="translate(680, 410)">
-              <rect x="0" y="10" width="28" height="26" fill="var(--paper-card)" stroke="var(--ink)" stroke-width="2.6" rx="4"/>
-              <path d="M28 16 q6 0 6 6 t-6 6" fill="none" stroke="var(--ink)" stroke-width="2.5"/>
-              <text x="3" y="26" font-family="Patrick Hand, cursive" font-size="11" fill="var(--ink)">LLM</text>
-              <path d="M6 3 q2 -8 4 0" fill="none" stroke="var(--ink)" stroke-width="1.5" opacity="0.5"/>
-              <path d="M16 5 q2 -8 4 0" fill="none" stroke="var(--ink)" stroke-width="1.5" opacity="0.5"/>
-            </g>
 
-            {/* Annotations & labels */}
-            <g font-family="Patrick Hand, cursive" font-size="18" fill="var(--ink)" opacity="0.85">
-              <g transform="rotate(-3 280 290)"><text x="220" y="306">netting ideas</text></g>
-              <path d="M298 290 Q 306 270 310 258" fill="none" stroke="var(--ink)" stroke-width="1.8" marker-end="url(#arr2)"/>
-
-              <g transform="rotate(2 620 120)"><text x="550" y="130">the linkedin carousel mill</text></g>
-              <g transform="rotate(-2 680 380)"><text x="636" y="392">fresh ink gears</text></g>
-              <path d="M660 376 Q 652 350 644 322" fill="none" stroke="var(--ink)" stroke-width="1.8" marker-end="url(#arr2)"/>
-
-              <g transform="rotate(2 960 220)"><text x="900" y="232">hanging slides to dry</text></g>
-              <path d="M960 240 Q 956 256 948 274" fill="none" stroke="var(--ink)" stroke-width="1.8" marker-end="url(#arr2)"/>
-
-              <g transform="rotate(-3 880 435)"><text x="880" y="445">napping inspector</text></g>
-              <g transform="rotate(3 1030 460)"><text x="1030" y="450">juno at work</text></g>
+            {/* Watermark in bottom corner */}
+            <g font-family="Patrick Hand, cursive" font-size="16" fill="var(--ink)" opacity="0.6" transform="translate(810, 520)">
+              <text x="0" y="0">Branding initials:</text>
+              <text x="0" y="18" font-weight="bold">TD / tdeak67.com</text>
+              <path d="M -15 8 Q -5 14 5 10" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
             </g>
 
             <defs>
@@ -714,20 +678,42 @@ const App: React.FC = () => {
             {/* Displaying an illustration placeholder that models look and feel */}
             <svg className="w-full h-auto bg-white border-b-2 border-solid border-current" viewBox="0 0 300 400" aria-label="A polaroid whiteboard illustration">
               <rect x="10" y="10" width="280" height="380" fill="none" stroke="var(--ink)" stroke-width="3" filter="url(#wob2)" />
+              
+              {/* Title */}
               <g font-family="Shantell Sans, cursive" fill="var(--ink)">
-                <text x="35" y="70" font-size="24" transform="rotate(-3 35 70)">Spaced Repetition</text>
+                <text x="150" y="60" font-size="20" font-weight="bold" text-anchor="middle" transform="rotate(-1.5 150 60)">The Hook Formula</text>
+                <path d="M 50 72 Q 150 76 250 72" fill="none" stroke="var(--ink)" stroke-width="2"/>
               </g>
-              <g stroke="var(--ink)" stroke-width="2.5" fill="none" filter="url(#wob1)">
-                <rect x="40" y="110" width="220" height="60" rx="8" fill="var(--wash-a)"/>
-                <rect x="40" y="190" width="220" height="60" rx="8" fill="var(--wash-b)"/>
-                <rect x="40" y="270" width="220" height="60" rx="8" fill="var(--wash-c)"/>
-                <path d="M150 170 v20" marker-end="url(#arr2)"/>
-                <path d="M150 250 v20" marker-end="url(#arr2)"/>
+
+              {/* Connected Funnel Boxes */}
+              <g stroke="var(--ink)" stroke-width="2.2" fill="none" filter="url(#wob1)">
+                {/* Attention */}
+                <rect x="40" y="100" width="220" height="50" rx="6" fill="var(--wash-b)"/>
+                {/* Interest */}
+                <rect x="60" y="180" width="180" height="50" rx="6" fill="var(--wash-a)"/>
+                {/* Action */}
+                <rect x="80" y="260" width="140" height="50" rx="6" fill="var(--wash-c)"/>
+                
+                {/* Connector Arrows */}
+                <path d="M 150 150 v 30" marker-end="url(#arr2)"/>
+                <path d="M 150 230 v 30" marker-end="url(#arr2)"/>
               </g>
-              <g font-family="Patrick Hand, cursive" font-size="14" fill="var(--ink)">
-                <text x="50" y="145">Slide 1: Initial recall spike</text>
-                <text x="50" y="225">Slide 2: First review drop</text>
-                <text x="50" y="305">Slide 3: Long-term storage</text>
+
+              {/* Slide text details */}
+              <g font-family="Patrick Hand, cursive" font-size="14" fill="var(--ink)" stroke="none">
+                <text x="150" y="130" text-anchor="middle" font-weight="bold">1. ATTENTION (Bold Hook)</text>
+                <text x="150" y="210" text-anchor="middle" font-weight="bold">2. INTEREST (The Secret)</text>
+                <text x="150" y="290" text-anchor="middle" font-weight="bold">3. ACTION (Join Us)</text>
+                
+                {/* Annotations */}
+                <g transform="rotate(-8 30 110)">
+                  <text x="12" y="105" font-size="11" fill="var(--paint-b)">"Must pop!"</text>
+                </g>
+                <g transform="rotate(6 220 280)">
+                  <text x="210" y="275" font-size="11" fill="var(--paint-c)">"Ask a question"</text>
+                </g>
+
+                {/* Corner Branding Watermark */}
                 <text x="210" y="375" opacity="0.6">TD / tdeak67.com</text>
               </g>
             </svg>
