@@ -7,12 +7,13 @@
     "defaultTextModel": "google/gemini-2.5-flash",
     "defaultImageModel": "google/gemini-3.1-flash-image-preview",
     "requestTimeoutMs": 60000,
+    "imageTimeoutMs": 120000,
     "maxRetries": 2,
     "retryBaseDelayMs": 1000
   },
   "carousel": {
-    "minSlides": 5,
-    "maxSlides": 10,
+    "minSlides": 7,
+    "maxSlides": 9,
     "maxQaAttempts": 3,
     "imageAspectRatio": "3:4",
     "maxScreenshotBytes": 5242880,

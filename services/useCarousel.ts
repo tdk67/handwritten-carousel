@@ -27,24 +27,26 @@ export function useCarousel({ apiKey, textModel, imageModel, onRequireKey }: Use
   const configRef = React.useRef({ apiKey, textModel, imageModel });
   configRef.current = { apiKey, textModel, imageModel };
 
-  const abortControllerRef = React.useRef<AbortController | null>(null);
+  const activeControllersRef = React.useRef<Set<AbortController>>(new Set());
   const planGenerationIdRef = React.useRef(0);
 
   const isGeneratingAny = state.slides.some((s) => s.isGenerating);
   const generatedCount = state.slides.filter((s) => Boolean(s.imageUrl)).length;
 
   const cancelGeneration = React.useCallback(() => {
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort(new Error('Generation cancelled by user.'));
-      abortControllerRef.current = null;
-      setState((prev) => ({
-        ...prev,
-        isPlanning: false,
-        slides: prev.slides.map((s) => (s.isGenerating ? { ...s, isGenerating: false } : s)),
-      }));
-      return true;
+    if (activeControllersRef.current.size === 0) {
+      return false;
     }
-    return false;
+    for (const controller of activeControllersRef.current) {
+      controller.abort(new Error('Generation cancelled by user.'));
+    }
+    activeControllersRef.current.clear();
+    setState((prev) => ({
+      ...prev,
+      isPlanning: false,
+      slides: prev.slides.map((s) => (s.isGenerating ? { ...s, isGenerating: false } : s)),
+    }));
+    return true;
   }, []);
 
   const setPostText = React.useCallback((postText: string) => {
@@ -97,7 +99,7 @@ export function useCarousel({ apiKey, textModel, imageModel, onRequireKey }: Use
 
       cancelGeneration();
       const controller = new AbortController();
-      abortControllerRef.current = controller;
+      activeControllersRef.current.add(controller);
       const runId = ++planGenerationIdRef.current;
 
       setErrorMessage(null);
@@ -127,9 +129,7 @@ export function useCarousel({ apiKey, textModel, imageModel, onRequireKey }: Use
         }
         return { ok: false, reason };
       } finally {
-        if (abortControllerRef.current === controller) {
-          abortControllerRef.current = null;
-        }
+        activeControllersRef.current.delete(controller);
       }
     },
     [cancelGeneration, onRequireKey]
@@ -152,7 +152,7 @@ export function useCarousel({ apiKey, textModel, imageModel, onRequireKey }: Use
       const runId = planGenerationIdRef.current;
       const localController = signal ? null : new AbortController();
       if (localController) {
-        abortControllerRef.current = localController;
+        activeControllersRef.current.add(localController);
       }
       const activeSignal = signal ?? localController!.signal;
 
@@ -205,8 +205,8 @@ export function useCarousel({ apiKey, textModel, imageModel, onRequireKey }: Use
         }
         return { ok: false, reason };
       } finally {
-        if (localController && abortControllerRef.current === localController) {
-          abortControllerRef.current = null;
+        if (localController) {
+          activeControllersRef.current.delete(localController);
         }
       }
     },
@@ -230,23 +230,22 @@ export function useCarousel({ apiKey, textModel, imageModel, onRequireKey }: Use
       return { ok: true, generatedCount: 0, totalSlides: stateRef.current.slides.length };
     }
 
-    cancelGeneration();
     const controller = new AbortController();
-    abortControllerRef.current = controller;
+    activeControllersRef.current.add(controller);
 
     let count = 0;
-    for (const slide of pending) {
-      if (controller.signal.aborted) break;
-      const res = await runGenerateSlide(slide.id, controller.signal);
-      if (res.ok) count += 1;
-    }
-
-    if (abortControllerRef.current === controller) {
-      abortControllerRef.current = null;
+    try {
+      for (const slide of pending) {
+        if (controller.signal.aborted) break;
+        const res = await runGenerateSlide(slide.id, controller.signal);
+        if (res.ok) count += 1;
+      }
+    } finally {
+      activeControllersRef.current.delete(controller);
     }
 
     return { ok: true, generatedCount: count, totalSlides: stateRef.current.slides.length };
-  }, [cancelGeneration, onRequireKey, runGenerateSlide]);
+  }, [onRequireKey, runGenerateSlide]);
 
   const startOver = React.useCallback(() => {
     cancelGeneration();
@@ -268,8 +267,14 @@ export function useCarousel({ apiKey, textModel, imageModel, onRequireKey }: Use
       return { ok: false, reason };
     }
     const filename = appConfig.carousel.pdf.defaultFilename;
-    await generatePDF(images, filename);
-    return { ok: true, exportedCount: images.length, filename };
+    try {
+      await generatePDF(images, filename);
+      return { ok: true, exportedCount: images.length, filename };
+    } catch (err: unknown) {
+      const reason = err instanceof Error ? err.message : 'Failed to compile PDF.';
+      setErrorMessage(reason);
+      return { ok: false, reason };
+    }
   }, []);
 
   return {

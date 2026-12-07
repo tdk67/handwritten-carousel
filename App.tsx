@@ -5,7 +5,7 @@ import { AgentAssistant } from './components/AgentAssistant';
 import { SettingsModal } from './components/SettingsModal';
 import { HeroAndExplainer, HowItWorksAndFeatures, SiteFooter } from './components/LandingSections';
 import { appConfig } from './config';
-import { validateOpenRouterConfig, ValidationResult } from './services/openRouterClient';
+import { validateOpenRouterConfig } from './services/openRouterClient';
 import { resetAgentEngine } from './services/agentService';
 import { useCarousel } from './services/useCarousel';
 import { useCarouselAgentBridge } from './services/useCarouselAgentBridge';
@@ -24,9 +24,18 @@ const App: React.FC = () => {
   const [textModel, setTextModel] = React.useState<string>(appConfig.openRouter.defaultTextModel);
   const [imageModel, setImageModel] = React.useState<string>(appConfig.openRouter.defaultImageModel);
   const [showSettings, setShowSettings] = React.useState<boolean>(false);
-  const [settingsKeyInput, setSettingsKeyInput] = React.useState<string>('');
-  const [isValidating, setIsValidating] = React.useState<boolean>(false);
-  const [validationResult, setValidationResult] = React.useState<(ValidationResult & { checked: boolean }) | null>(null);
+
+  const openSettings = React.useCallback(() => setShowSettings(true), []);
+  const closeSettings = React.useCallback(() => setShowSettings(false), []);
+
+  const carousel = useCarousel({
+    apiKey,
+    textModel,
+    imageModel,
+    onRequireKey: openSettings,
+  });
+
+  const { setErrorMessage } = carousel;
 
   React.useEffect(() => {
     const loadStoredConfig = async () => {
@@ -37,22 +46,18 @@ const App: React.FC = () => {
           getStoredImageModel(),
         ]);
         setApiKey(storedKey);
-        setSettingsKeyInput(storedKey);
         setTextModel(storedText);
         setImageModel(storedImage);
-      } catch {
-        // Storage unavailable; keep in-memory defaults
+      } catch (err: unknown) {
+        setErrorMessage(
+          err instanceof Error
+            ? `Failed to read saved settings from IndexedDB: ${err.message}`
+            : 'Failed to read saved settings from IndexedDB.'
+        );
       }
     };
     void loadStoredConfig();
-  }, []);
-
-  const carousel = useCarousel({
-    apiKey,
-    textModel,
-    imageModel,
-    onRequireKey: () => setShowSettings(true),
-  });
+  }, [setErrorMessage]);
 
   useCarouselAgentBridge({
     stateRef: carousel.stateRef,
@@ -68,57 +73,38 @@ const App: React.FC = () => {
     runGenerateAll: carousel.runGenerateAll,
     cancelGeneration: carousel.cancelGeneration,
     exportPdf: carousel.exportPdf,
-    openSettings: () => setShowSettings(true),
+    openSettings,
   });
 
-  const handleSaveSettings = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      await Promise.all([
-        storeApiKey(settingsKeyInput),
-        storeTextModel(textModel),
-        storeImageModel(imageModel),
-      ]);
-      setApiKey(settingsKeyInput.trim());
-      setShowSettings(false);
-      setValidationResult(null);
-      resetAgentEngine();
-    } catch (err: unknown) {
-      carousel.setErrorMessage(err instanceof Error ? err.message : 'Failed to save settings.');
-    }
-  };
+  const handleSaveSettings = React.useCallback(
+    async (nextKey: string, nextTextModel: string, nextImageModel: string) => {
+      try {
+        await Promise.all([
+          storeApiKey(nextKey),
+          storeTextModel(nextTextModel),
+          storeImageModel(nextImageModel),
+        ]);
+        setApiKey(nextKey.trim());
+        setTextModel(nextTextModel.trim());
+        setImageModel(nextImageModel.trim());
+        setShowSettings(false);
+        resetAgentEngine();
+      } catch (err: unknown) {
+        setErrorMessage(err instanceof Error ? err.message : 'Failed to save settings.');
+      }
+    },
+    [setErrorMessage]
+  );
 
-  const handleForgetKey = async () => {
+  const handleForgetKey = React.useCallback(async () => {
     try {
       await clearApiKey();
       setApiKey('');
-      setSettingsKeyInput('');
-      setValidationResult(null);
       resetAgentEngine();
     } catch (err: unknown) {
-      carousel.setErrorMessage(err instanceof Error ? err.message : 'Failed to clear stored key.');
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to clear stored key.');
     }
-  };
-
-  const handleValidate = async () => {
-    setIsValidating(true);
-    setValidationResult(null);
-    try {
-      const res = await validateOpenRouterConfig(settingsKeyInput, textModel, imageModel);
-      setValidationResult({ ...res, checked: true });
-    } catch (e: unknown) {
-      setValidationResult({
-        keyValid: false,
-        textModelValid: false,
-        imageModelValid: false,
-        imageRegistryChecked: false,
-        checked: true,
-        error: e instanceof Error ? e.message : 'Failed to validate configuration.',
-      });
-    } finally {
-      setIsValidating(false);
-    }
-  };
+  }, [setErrorMessage]);
 
   const handleStartOverClick = () => {
     if (carousel.generatedCount > 0 || carousel.isGeneratingAny) {
@@ -131,7 +117,7 @@ const App: React.FC = () => {
   const { state } = carousel;
 
   return (
-    <div className="min-h-screen pb-20">
+    <div id="top" className="min-h-screen pb-20">
       <a
         href="#workspace"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 btn-handwritten"
@@ -164,7 +150,7 @@ const App: React.FC = () => {
             </a>
             <button
               type="button"
-              onClick={() => setShowSettings(true)}
+              onClick={openSettings}
               className="btn-handwritten flex items-center gap-2"
               style={{ padding: '0.45rem 1.2rem', fontSize: '0.95rem' }}
             >
@@ -179,22 +165,14 @@ const App: React.FC = () => {
 
       <SettingsModal
         isOpen={showSettings}
-        apiKeyInput={settingsKeyInput}
-        textModel={textModel}
-        imageModel={imageModel}
+        initialApiKey={apiKey}
+        initialTextModel={textModel}
+        initialImageModel={imageModel}
         hasStoredKey={Boolean(apiKey)}
-        isValidating={isValidating}
-        validationResult={validationResult}
-        onChangeApiKey={setSettingsKeyInput}
-        onChangeTextModel={setTextModel}
-        onChangeImageModel={setImageModel}
-        onValidate={handleValidate}
+        onValidateConfig={validateOpenRouterConfig}
         onSave={handleSaveSettings}
         onForgetKey={handleForgetKey}
-        onClose={() => {
-          setShowSettings(false);
-          setValidationResult(null);
-        }}
+        onClose={closeSettings}
       />
 
       <HeroAndExplainer />
@@ -311,7 +289,7 @@ const App: React.FC = () => {
       <AgentAssistant
         apiKey={apiKey}
         textModel={textModel}
-        onOpenSettings={() => setShowSettings(true)}
+        onOpenSettings={openSettings}
       />
     </div>
   );

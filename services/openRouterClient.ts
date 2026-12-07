@@ -131,13 +131,16 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 async function fetchWithTimeoutAndRetry(
   url: string,
   init: RequestInit,
-  externalSignal?: AbortSignal
+  externalSignal?: AbortSignal,
+  options?: { timeoutMs?: number; retryOnTimeout?: boolean }
 ): Promise<Response> {
   const { requestTimeoutMs, maxRetries, retryBaseDelayMs } = appConfig.openRouter;
+  const timeoutMs = options?.timeoutMs ?? requestTimeoutMs;
+  const retryOnTimeout = options?.retryOnTimeout ?? true;
   let lastError: unknown;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    const { signal, cleanup } = combineSignals(requestTimeoutMs, externalSignal);
+    const { signal, cleanup } = combineSignals(timeoutMs, externalSignal);
     try {
       const response = await fetch(url, { ...init, signal });
       cleanup();
@@ -150,7 +153,8 @@ async function fetchWithTimeoutAndRetry(
     } catch (err) {
       cleanup();
       lastError = err;
-      if (externalSignal?.aborted || attempt === maxRetries) {
+      const isTimeoutOrAbort = signal.aborted;
+      if (externalSignal?.aborted || (!retryOnTimeout && isTimeoutOrAbort) || attempt === maxRetries) {
         throw err;
       }
       await sleep(retryBaseDelayMs * Math.pow(2, attempt), externalSignal);
@@ -188,9 +192,10 @@ export async function planCarousel(
     throw new Error('Text model is not configured in Settings.');
   }
 
+  const { minSlides, maxSlides } = appConfig.carousel;
   const systemInstruction = `
 You are an expert LinkedIn content strategist.
-Analyze the provided post text and screenshots to create a 7 to 9 slide LinkedIn carousel.
+Analyze the provided post text and screenshots to create a ${minSlides} to ${maxSlides} slide LinkedIn carousel.
 The goal is to turn complex topics into simple, educational whiteboard diagrams.
 Each slide needs:
 1. "title": A short internal title.
@@ -216,7 +221,7 @@ Return ONLY a valid JSON object matching this exact shape:
   const contentParts: Array<Record<string, unknown>> = [
     {
       type: 'text',
-      text: `LinkedIn Post${branding.name ? ` (Author: ${branding.name})` : ''}: ${postText}\nCreate 7-9 educational slides based on this.`,
+      text: `LinkedIn Post${branding.name ? ` (Author: ${branding.name})` : ''}: ${postText}\nCreate ${minSlides}-${maxSlides} educational slides based on this.`,
     },
   ];
   for (const s of screenshots) {
@@ -403,7 +408,8 @@ export async function generateSlideImage(
           aspect_ratio: appConfig.carousel.imageAspectRatio,
         }),
       },
-      signal
+      signal,
+      { timeoutMs: appConfig.openRouter.imageTimeoutMs, retryOnTimeout: false }
     );
 
     if (!imgResponse.ok) {

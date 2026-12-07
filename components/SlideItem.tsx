@@ -1,4 +1,5 @@
 import React from 'react';
+import { appConfig } from '../config';
 import { SlideData } from '../types';
 
 interface SlideItemProps {
@@ -11,6 +12,7 @@ interface SlideItemProps {
 
 function QaBadge({ status, attempts, feedback }: { status?: SlideData['qaStatus']; attempts?: number; feedback?: string }) {
   if (!status) return null;
+  const maxAttempts = appConfig.carousel.maxQaAttempts;
   const styles: Record<NonNullable<SlideData['qaStatus']>, string> = {
     passed: 'bg-[var(--wash-c)] text-[var(--ink)]',
     failed: 'bg-[var(--wash-b)] text-red-800',
@@ -18,7 +20,7 @@ function QaBadge({ status, attempts, feedback }: { status?: SlideData['qaStatus'
   };
   const label: Record<NonNullable<SlideData['qaStatus']>, string> = {
     passed: `✅ Spelling QA Passed (${attempts ?? 1}x)`,
-    failed: `⚠️ QA Issues After ${attempts ?? 3}x`,
+    failed: `⚠️ QA Issues After ${attempts ?? maxAttempts}x`,
     skipped: 'ℹ️ QA Skipped',
   };
 
@@ -43,6 +45,21 @@ export const SlideItem: React.FC<SlideItemProps> = ({
 }) => {
   const promptId = `slide-prompt-${slide.id}`;
   const labelsId = `slide-labels-${slide.id}`;
+  const canonicalLabels = (slide.textLabels || []).join(', ');
+  const [labelsDraft, setLabelsDraft] = React.useState(canonicalLabels);
+
+  React.useEffect(() => {
+    setLabelsDraft(canonicalLabels);
+  }, [slide.id, canonicalLabels]);
+
+  const commitLabels = () => {
+    const parsed = labelsDraft
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    onUpdateLabels(slide.id, parsed);
+    setLabelsDraft(parsed.join(', '));
+  };
 
   return (
     <div className="card-handwritten flex flex-col md:flex-row gap-6 p-6 items-stretch">
@@ -98,16 +115,15 @@ export const SlideItem: React.FC<SlideItemProps> = ({
               id={labelsId}
               type="text"
               className="input-handwritten w-full text-sm py-2 px-3"
-              value={(slide.textLabels || []).join(', ')}
-              onChange={(e) =>
-                onUpdateLabels(
-                  slide.id,
-                  e.target.value
-                    .split(',')
-                    .map((s) => s.trim())
-                    .filter(Boolean)
-                )
-              }
+              value={labelsDraft}
+              onChange={(e) => setLabelsDraft(e.target.value)}
+              onBlur={commitLabels}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  commitLabels();
+                }
+              }}
               placeholder="Exact words to verify on the whiteboard"
             />
           </div>

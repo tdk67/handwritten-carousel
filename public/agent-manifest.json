@@ -27,9 +27,9 @@
   },
   "allowed_peers": [],
   "peer_policy": {
-    "mode": "open",
+    "mode": "closed",
     "deny_origins": [],
-    "note": "Cross-origin bridge exposes read-only capabilities and consent-gated write actions; local chat declines unapproved outbound peer calls."
+    "note": "Outbound cross-origin peer loading is disabled by default; inbound bridge actions are exposed via bridge/action-bridge.html with user confirmation."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",

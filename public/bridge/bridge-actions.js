@@ -10,7 +10,7 @@ export function registerActions(actions) {
   actions.register({
     name: 'get_capabilities',
     description:
-      'Inspect CarouselGen capabilities, supported workflow, and whether the user has an OpenRouter API key configured on this origin (never returns the key).',
+      'Inspect CarouselGen public capabilities, supported workflow, and authentication model.',
     effect: 'read',
     availability: 'bridge',
     callerOrigins: EVERY_SITE,

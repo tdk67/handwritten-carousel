@@ -1,6 +1,6 @@
 # Product Requirements Document (PRD) — LinkedIn Carousel Generator (CarouselGen)
 
-This document specifies the complete product requirements, design guidelines, functional workflows, and technical details needed to recreate the **LinkedIn Carousel Generator** (CarouselGen) from scratch.
+> **Note (Historical Baseline):** This document captures the original v1 product specification. For the current architecture, bundled Tailwind/jsPDF stack, OpenRouter `/images` + `/images/models` integration, 3-attempt Vision QA (`qaStatus`), `config.json`, and Open Agentic Web (Profile 0.3) endpoints, see [README.md](./README.md).
 
 ---
 

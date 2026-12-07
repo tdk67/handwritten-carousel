@@ -46,7 +46,7 @@ describe('validateCarouselPlan', () => {
     expect(() => validateCarouselPlan({ slides: [makeSlide('Only One')] })).toThrow(/expected between/i);
     expect(() =>
       validateCarouselPlan({
-        slides: [1, 2, 3, 4, 5].map((n) => (n === 3 ? { title: 'No prompt' } : makeSlide(`S${n}`))),
+        slides: [1, 2, 3, 4, 5, 6, 7].map((n) => (n === 3 ? { title: 'No prompt' } : makeSlide(`S${n}`))),
       })
     ).toThrow(/missing required/i);
   });

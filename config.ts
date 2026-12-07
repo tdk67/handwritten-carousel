@@ -9,6 +9,7 @@ export interface AppConfig {
     defaultTextModel: string;
     defaultImageModel: string;
     requestTimeoutMs: number;
+    imageTimeoutMs: number;
     maxRetries: number;
     retryBaseDelayMs: number;
   };
@@ -53,6 +54,7 @@ function validateConfig(cfg: AppConfig): AppConfig {
   assertNonEmptyString(cfg.openRouter?.defaultTextModel, 'openRouter.defaultTextModel');
   assertNonEmptyString(cfg.openRouter?.defaultImageModel, 'openRouter.defaultImageModel');
   assertPositiveNumber(cfg.openRouter?.requestTimeoutMs, 'openRouter.requestTimeoutMs');
+  assertPositiveNumber(cfg.openRouter?.imageTimeoutMs, 'openRouter.imageTimeoutMs');
   assertPositiveNumber(cfg.carousel?.maxQaAttempts, 'carousel.maxQaAttempts');
   assertNonEmptyString(cfg.carousel?.imageAspectRatio, 'carousel.imageAspectRatio');
   assertPositiveNumber(cfg.carousel?.pdf?.widthPx, 'carousel.pdf.widthPx');

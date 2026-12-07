@@ -1,3 +1,12 @@
+import { appConfig } from '../config';
+
+export interface ActionConfirmItem {
+  name?: string;
+  description?: string;
+  effect?: string;
+  arguments?: Record<string, unknown>;
+}
+
 interface RuntimeTurnEvent {
   type: string;
   visibility?: string;
@@ -10,13 +19,12 @@ interface RuntimeTurnEvent {
 interface RuntimeEngine {
   onConsent: ((info: { peerOrigin?: string }) => Promise<string>) | null;
   onLinkRequired: (() => Promise<string | null>) | null;
+  onActionConfirm: ((items: ActionConfirmItem[]) => Promise<boolean>) | null;
   top?: { base?: string; network?: { name?: string; findFrontMan?: () => string } };
   actions?: { catalog?: (arg: { base?: string; network?: string }) => Array<{ name: string }> };
   loadTop: () => Promise<unknown>;
   streamTurn: (userText: string) => AsyncIterable<RuntimeTurnEvent>;
 }
-
-const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
 
 let cachedKey = '';
 let cachedEngine: RuntimeEngine | null = null;
@@ -29,7 +37,8 @@ export function resetAgentEngine(): void {
 async function getOrCreateEngine(
   apiKey: string,
   textModel: string,
-  onStatus?: (statusText: string) => void
+  onStatus?: (statusText: string) => void,
+  onActionConfirm?: (items: ActionConfirmItem[]) => Promise<boolean>
 ): Promise<RuntimeEngine> {
   const cleanKey = apiKey.trim();
   const cleanModel = textModel.trim();
@@ -39,6 +48,9 @@ async function getOrCreateEngine(
   const cacheSignature = `${cleanModel}::${cleanKey}`;
 
   if (cachedEngine && cachedKey === cacheSignature) {
+    if (onActionConfirm) {
+      cachedEngine.onActionConfirm = onActionConfirm;
+    }
     return cachedEngine;
   }
 
@@ -54,7 +66,7 @@ async function getOrCreateEngine(
     trace,
     sandboxWorkerUrl: '/runtime/sandbox-worker.js',
     byokKey: cleanKey,
-    routerOverride: OPENROUTER_BASE_URL,
+    routerOverride: appConfig.openRouter.baseUrl,
     modelOverride: cleanModel,
   });
 
@@ -63,6 +75,7 @@ async function getOrCreateEngine(
     return 'decline';
   };
   engine.onLinkRequired = async () => null;
+  engine.onActionConfirm = onActionConfirm ?? (async () => false);
 
   await engine.loadTop();
 
@@ -87,13 +100,14 @@ export async function* streamAgentTurn(
   userMessage: string,
   apiKey: string,
   textModel: string,
-  onStatus?: (statusText: string) => void
+  onStatus?: (statusText: string) => void,
+  onActionConfirm?: (items: ActionConfirmItem[]) => Promise<boolean>
 ): AsyncGenerator<string, void, unknown> {
   if (!apiKey.trim()) {
     throw new Error('OpenRouter API key is not connected yet. Click "Connect OpenRouter" first.');
   }
 
-  const engine = await getOrCreateEngine(apiKey, textModel, onStatus);
+  const engine = await getOrCreateEngine(apiKey, textModel, onStatus, onActionConfirm);
   let streamedAny = false;
 
   try {

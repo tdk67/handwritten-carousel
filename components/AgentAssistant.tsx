@@ -1,10 +1,15 @@
 import React from 'react';
-import { streamAgentTurn } from '../services/agentService';
+import { ActionConfirmItem, streamAgentTurn } from '../services/agentService';
 
 interface Message {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+}
+
+interface PendingConfirmation {
+  items: ActionConfirmItem[];
+  resolve: (approved: boolean) => void;
 }
 
 interface AgentAssistantProps {
@@ -28,6 +33,7 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
   const [input, setInput] = React.useState('');
   const [status, setStatus] = React.useState('');
   const [isBusy, setIsBusy] = React.useState(false);
+  const [pendingConfirm, setPendingConfirm] = React.useState<PendingConfirmation | null>(null);
   const [messages, setMessages] = React.useState<Message[]>([
     {
       id: 'welcome',
@@ -38,18 +44,45 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
 
   const listRef = React.useRef<HTMLDivElement>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
+  const launcherRef = React.useRef<HTMLButtonElement>(null);
 
   React.useEffect(() => {
-    if (isOpen) {
-      inputRef.current?.focus();
-    }
-  }, [isOpen]);
+    if (!isOpen) return;
+    inputRef.current?.focus();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (pendingConfirm) {
+          pendingConfirm.resolve(false);
+          setPendingConfirm(null);
+        } else {
+          setIsOpen(false);
+          launcherRef.current?.focus();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, pendingConfirm]);
 
   React.useEffect(() => {
     if (listRef.current) {
       listRef.current.scrollTop = listRef.current.scrollHeight;
     }
-  }, [messages, status, isOpen]);
+  }, [messages, status, isOpen, pendingConfirm]);
+
+  const requestActionConfirmation = React.useCallback((items: ActionConfirmItem[]): Promise<boolean> => {
+    return new Promise((resolve) => {
+      setPendingConfirm({ items, resolve });
+    });
+  }, []);
+
+  const handleConfirmDecision = (approved: boolean) => {
+    if (!pendingConfirm) return;
+    pendingConfirm.resolve(approved);
+    setPendingConfirm(null);
+  };
 
   const sendMessage = async (rawText: string) => {
     const trimmed = rawText.trim();
@@ -77,7 +110,13 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
 
     try {
       let accumulated = '';
-      for await (const chunk of streamAgentTurn(trimmed, apiKey, textModel, setStatus)) {
+      for await (const chunk of streamAgentTurn(
+        trimmed,
+        apiKey,
+        textModel,
+        setStatus,
+        requestActionConfirmation
+      )) {
         accumulated += chunk;
         setMessages((prev) =>
           prev.map((m) => (m.id === assistantId ? { ...m, text: accumulated } : m))
@@ -90,11 +129,11 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
           )
         );
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       setMessages((prev) =>
         prev.map((m) =>
           m.id === assistantId
-            ? { ...m, text: `⚠️ ${err?.message || 'Agent request failed.'}` }
+            ? { ...m, text: `⚠️ ${err instanceof Error ? err.message : 'Agent request failed.'}` }
             : m
         )
       );
@@ -108,16 +147,19 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
     <div className="fixed bottom-5 right-5 z-40">
       {!isOpen ? (
         <button
+          ref={launcherRef}
           type="button"
           onClick={() => setIsOpen(true)}
           className="btn-handwritten flex items-center gap-2 shadow-lg"
           aria-label="Open CarouselGen Agent Assistant"
         >
-          <span>🤖</span>
+          <span aria-hidden="true">🤖</span>
           <span>Agent Assistant</span>
         </button>
       ) : (
         <div
+          role="region"
+          aria-label="CarouselGen Agent Assistant"
           className="card-handwritten w-[calc(100vw-2rem)] sm:w-[400px] max-h-[540px] flex flex-col p-4 relative shadow-2xl"
           style={{ background: 'var(--paper-card)' }}
         >
@@ -126,7 +168,7 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
           <div className="flex items-center justify-between pb-3 border-b-2 border-dashed border-current">
             <div>
               <h3 className="text-lg font-extrabold leading-tight">CarouselGen Agent</h3>
-              <span className="hand text-xs text-gray-500">
+              <span className="hand text-xs text-[var(--ink-soft)]">
                 Open Agentic Web · {apiKey ? 'OpenRouter Ready' : 'Key Needed'}
               </span>
             </div>
@@ -142,7 +184,10 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
               )}
               <button
                 type="button"
-                onClick={() => setIsOpen(false)}
+                onClick={() => {
+                  setIsOpen(false);
+                  launcherRef.current?.focus();
+                }}
                 className="hand text-lg font-bold px-2 hover:scale-110 transition-transform"
                 aria-label="Close Agent Assistant"
               >
@@ -164,8 +209,48 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
                 {m.text || (isBusy ? '…' : '')}
               </div>
             ))}
+
+            {pendingConfirm && (
+              <div
+                role="alertdialog"
+                aria-modal="false"
+                aria-labelledby="agent-confirm-title"
+                className="p-3 border-2 border-current rounded bg-[var(--wash-b)] space-y-2"
+              >
+                <div id="agent-confirm-title" className="font-bold text-xs uppercase tracking-wider">
+                  Confirm OpenRouter Action (Uses API Credits)
+                </div>
+                {pendingConfirm.items.map((item, idx) => (
+                  <div key={idx} className="text-xs bg-white/80 p-2 rounded border border-current">
+                    <div className="font-bold">{item.name || 'Action'}</div>
+                    {item.arguments && Object.keys(item.arguments).length > 0 && (
+                      <pre className="mt-1 text-[11px] overflow-x-auto whitespace-pre-wrap">
+                        {JSON.stringify(item.arguments, null, 2)}
+                      </pre>
+                    )}
+                  </div>
+                ))}
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => handleConfirmDecision(true)}
+                    className="btn-handwritten text-xs py-1 px-3 flex-1"
+                  >
+                    Approve &amp; Run
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleConfirmDecision(false)}
+                    className="btn-handwritten secondary text-xs py-1 px-3 flex-1"
+                  >
+                    Decline
+                  </button>
+                </div>
+              </div>
+            )}
+
             {status && (
-              <div className="hand text-xs font-bold text-gray-500 animate-pulse px-1">
+              <div role="status" className="hand text-xs font-bold text-[var(--ink-soft)] animate-pulse px-1">
                 ⚙️ {status}
               </div>
             )}
