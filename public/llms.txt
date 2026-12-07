@@ -1,0 +1,23 @@
+# CarouselGen (Handwritten Carousel Genius)
+
+> Client-side LinkedIn whiteboard carousel generator built by [Tamas Deak](https://tdeak67.com). Converts posts and screenshots into 7–9 slide hand-drawn whiteboard carousels with Vision Spelling QA and 3:4 PDF export.
+
+## Important Runtime & Auth Constraints
+- **BYOK Only**: Requires the visitor's own OpenRouter API key stored locally in their browser's IndexedDB (`CarouselGenStore`). Never sent to static hosting.
+- **In-Page Actions**: `site-actions.js` controls the live React workspace inside the user's open tab.
+- **Cross-Origin Bridge**: `bridge/action-bridge.html` exposes read-only `get_capabilities` and consent-gated write actions (`plan_carousel`, `generate_slide_image`) that require explicit user confirmation in a top-level window.
+- **Durations & Cost**: `plan_carousel` calls one vision/text completion; `generate_slide` runs up to 3 image + QA pairs (several seconds per slide); `generate_all_slides` runs in the background so agents can poll `get_app_state`.
+
+## Key Capabilities
+- **Storyboard Planning**: Breaks down a LinkedIn post and optional screenshots into a validated 7–9 slide educational whiteboard sequence.
+- **Hand-Drawn Whiteboard Rendering**: Generates 3:4 portrait whiteboard illustrations via OpenRouter `/api/v1/images`.
+- **Vision Spelling QA**: Verifies every attempt (up to 3 total attempts) against editable `textLabels` and surfaces explicit `qaStatus` (`passed`, `failed`, `skipped`).
+- **PDF Export**: Compiles finished (or partial) slides into a LinkedIn-ready 3:4 PDF (`my-linkedin-carousel.pdf`).
+
+## Open Agentic Web Endpoints
+- [Agent Manifest](https://handwritten-carousel.vercel.app/agent-manifest.json)
+- [Neuro SAN Network](https://handwritten-carousel.vercel.app/carouselgen.network.json)
+- [Site Actions](https://handwritten-carousel.vercel.app/site-actions.js)
+- [Action Bridge](https://handwritten-carousel.vercel.app/bridge/action-bridge.html)
+- [Privacy Policy](https://handwritten-carousel.vercel.app/privacy.html)
+- [Home & Workspace](https://handwritten-carousel.vercel.app/#workspace)

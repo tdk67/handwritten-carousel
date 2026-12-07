@@ -29,3 +29,6 @@ dist-ssr
 # Build and IDE logs
 vite.config.ts.timestamp-*
 *.tsbuildinfo
+
+# Code reviews (local only)
+reviews/

@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "carouselgen",
+  "front_man": "carousel_concierge",
+  "available": false,
+  "reason": "This is a static client-side SPA; a public MCP facade requires an application host."
+}

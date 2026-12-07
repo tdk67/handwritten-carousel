@@ -1,11 +1,13 @@
 
+@import "tailwindcss";
+
 /* The Storybook Town Design System CSS variables */
 :root {
   --brand-h: 215; /* Warm LinkedIn-style blue */
   --paper: hsl(43, 50%, 96%); /* Warm cream paper */
   --paper-card: hsl(43, 55%, 98%); /* Slightly lighter warm cream for cards */
   --ink: hsl(var(--brand-h), 30%, 22%); /* Dark blue charcoal for text & strokes */
-  --ink-soft: hsl(var(--brand-h), 30%, 22%, 0.72); /* Muted text */
+  --ink-soft: hsl(var(--brand-h), 30%, 22%, 0.78); /* Muted text with WCAG AA contrast */
   --paint-a: hsl(var(--brand-h), 60%, 60%); /* Brand blue wash */
   --paint-b: hsl(15, 75%, 65%); /* Warm coral/peach for primary CTAs */
   --paint-c: hsl(155, 35%, 55%); /* Sage green accent */
@@ -15,27 +17,22 @@
   --wash-c: hsl(155, 35%, 55%, 0.25);
 }
 
-/* Reset and Body */
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
+@layer base {
+  body {
+    font-family: 'Nunito', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background-color: var(--paper);
+    color: var(--ink);
+    font-size: 17px;
+    line-height: 1.6;
+    overflow-x: hidden;
+  }
 
-body {
-  font-family: 'Nunito', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  background-color: var(--paper);
-  color: var(--ink);
-  font-size: 17px;
-  line-height: 1.6;
-  overflow-x: hidden;
-}
-
-/* Headers */
-h1, h2, h3, h4, h5, h6 {
-  font-family: 'Shantell Sans', 'Kalam', cursive;
-  line-height: 1.15;
-  color: var(--ink);
+  /* Headers */
+  h1, h2, h3, h4, h5, h6 {
+    font-family: 'Shantell Sans', 'Kalam', cursive;
+    line-height: 1.15;
+    color: var(--ink);
+  }
 }
 
 .hand {

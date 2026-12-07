@@ -1,66 +1,44 @@
-# Handwritten Carousel Genius 🎨✍️
+# Handwritten Carousel Genius (CarouselGen)
 
-**Handwritten Carousel Genius** (also known as **CarouselGen**) is a specialized tool designed for LinkedIn content creators, educators, and thought leaders. It transforms standard text-based posts or screenshots into visually engaging, professional "whiteboard-style" carousels ready for PDF export.
-
----
-
-## 💡 The Idea
-
-LinkedIn carousels are one of the most engaging content formats on the platform. However, creating them manually—especially the popular "hand-drawn whiteboard" aesthetic—is time-consuming and requires design skills.
-
-This app automates that process by:
-1.  **Analyzing Content**: Using AI to break down a complex post into a logical 7-9 slide educational flow.
-2.  **Visualizing Concepts**: Generating unique, high-quality "hand-drawn" diagrams for every slide using the **Gemini 3.1 Flash Image Preview** (Nano Banana 2) model on OpenRouter.
-3.  **Spelling Self-Correction QA**: Running a vision spelling check using the text/vision model, automatically self-correcting spelling and layout prompts up to 3 times to prevent corrupted letters or gibberish.
-4.  **Branding**: Automatically injecting your name and website into the "handwritten" drawings to ensure your content is always attributed to you.
+**CarouselGen** is a client-side React web application built by [Tamas Deak](https://tdeak67.com) that transforms LinkedIn posts and screenshots into hand-drawn "whiteboard-style" carousels ready for 3:4 PDF export — usable both by humans in the UI and by AI agents via the **Worldwide Agentic Web MVP Spec (Profile 0.3)**.
 
 ---
 
-## 🚀 How It Works
+## Key Features
 
-### 1. Input & Planning
-Paste your LinkedIn post text or upload screenshots of data/concepts. The app uses **Gemini 2.5 Flash** via OpenRouter to:
-*   Extract the core message.
-*   Draft a slide-by-slide storyboard.
-*   Write specific visual prompts for each slide that maintain a consistent "whiteboard" style.
-
-### 2. Image Generation & QA
-The app leverages the **google/gemini-3.1-flash-image-preview** model. 
-*   **Style**: Every image is prompted to look like a clean whiteboard with black, blue, and red markers, plus highlighter accents.
-*   **QA Spelling Checker**: The app runs a multimodal vision QA check using the text/vision model. If it detects typos, illegible text, or scrambled characters, it updates the layout prompt and re-sketches the slide.
-*   **Initials**: Your branding initials and website are written directly into the "ink" of the drawing.
-
-### 3. Review & Refine
-You can see the AI's plan before generating images. 
-*   **Edit Prompts**: If you want a specific diagram (e.g., "draw a funnel" instead of "draw a cycle"), you can edit the visual prompt manually.
-*   **Regenerate**: Don't like a specific slide? Hit regenerate to get a fresh drawing.
-
-### 4. Export
-Once all slides are ready, the app compiles them into a high-quality **PDF**. This PDF is optimized for LinkedIn's document upload feature (3:4 aspect ratio), ensuring your carousel looks crisp on all devices.
+1. **AI Storyboard Planning**: Breaks down a LinkedIn post (and optional PNG/JPEG/WebP screenshots) into a validated 7–9 slide educational sequence with client-assigned UUIDs.
+2. **Whiteboard Rendering & 3-Attempt Vision QA**: Calls OpenRouter `/api/v1/images` (`aspect_ratio: 3:4`) and runs Vision Spelling QA on **every** attempt (up to 3 total attempts), displaying explicit per-slide QA status (`passed`, `failed`, `skipped`) and editable `textLabels`.
+3. **Partial or Full PDF Export**: Compiles generated slides into a 3:4 LinkedIn-ready PDF (`my-linkedin-carousel.pdf`) via bundled `jsPDF` with MIME-aware image embedding (`PNG`, `JPEG`, `WEBP`).
+4. **Open Agentic Web (Profile 0.3)**:
+   - In-page **Agent Assistant** (`components/AgentAssistant.tsx`) driving the Neuro SAN runtime (`public/runtime/index.js`) with the user's OpenRouter key.
+   - `public/site-actions.js` exposing `get_app_state`, `set_carousel_inputs`, `plan_carousel`, `update_slide_prompt`, `generate_slide`, `generate_all_slides`, `cancel_generation`, `export_pdf`, and `navigate_to_section`.
+   - Cross-origin `public/bridge/action-bridge.html` & `public/bridge/bridge-actions.js` exposing read-only `get_capabilities` and consent-gated `plan_carousel` / `generate_slide_image`.
 
 ---
 
-## 🛠 Technical Stack
+## Tech Stack & Architecture
 
-*   **Frontend**: React 19 + TypeScript + Vite.
-*   **Styling**: Custom Vanilla CSS (Storybook Town Design System) with HSL tailored variables, wobbly borders, paper-pressing buttons, and wobbly SVG filters.
-*   **AI Engine**: Direct HTTPS `fetch` calls to OpenRouter (`/chat/completions` and `/images`).
-*   **Image Model**: `google/gemini-3.1-flash-image-preview` (Nano Banana 2).
-*   **Text Model**: `google/gemini-2.5-flash`.
-*   **Key Storage**: Browser-local IndexedDB.
-*   **PDF Engine**: `jsPDF` for client-side document generation.
+- **Frontend**: React 19 + TypeScript + Vite (dev server on port `3000`).
+- **Styling**: Bundled Tailwind CSS v4 (`@tailwindcss/vite`) + custom Storybook Town CSS variables & SVG filters (`index.css`).
+- **Configuration**: Centralized in [config.json](file:///c:/Data/work/genAI/HandwrittenCarousel/config.json) and validated at startup by [config.ts](file:///c:/Data/work/genAI/HandwrittenCarousel/config.ts).
+- **AI Client**: [services/openRouterClient.ts](file:///c:/Data/work/genAI/HandwrittenCarousel/services/openRouterClient.ts) with `AbortController` timeouts, exponential backoff on `429`/`5xx`, and `/api/v1/images/models` validation.
+- **Storage & Security (BYOK)**: OpenRouter API key and model preferences are stored locally in browser `IndexedDB` (`CarouselGenStore`). Keys are never sent to static hosting, never exposed in `get_capabilities`, and can be deleted via **Forget Stored Key**. Production headers in [vercel.json](file:///c:/Data/work/genAI/HandwrittenCarousel/vercel.json) enforce a strict CSP on app pages and CORS + `frame-ancestors *` on `/bridge/*`.
 
 ---
 
-## 🔑 Setup & Requirements
+## Development & Verification
 
-### API Key (Bring Your Own Key)
-Because this app runs client-side in the browser, it requires an **OpenRouter API Key**. 
-*   The key is stored securely in your browser's local **IndexedDB** database.
-*   The key is handled strictly as a secret (never logged or transmitted anywhere other than OpenRouter's API endpoints).
-*   Use the **Validate Setup** button in the Settings panel to confirm that your key is valid and both text and image models are active on your account.
+```bash
+npm install
+npm run dev            # Starts Vite on http://localhost:3000
+npm test               # Runs Vitest unit tests
+npm run check:network  # Validates agentic/carouselgen.hocon == public/carouselgen.network.json
+npm run lint           # TypeScript type-check (tsc --noEmit)
+npm run build          # Runs check:network + vite build -> dist/
+```
 
-### Running Locally
-1.  Install dependencies: `npm install`
-2.  Start the dev server: `npm run dev`
-3.  Open `http://localhost:5173` (or the port specified by Vite) in your browser.
+To regenerate `public/carouselgen.network.json` after editing `agentic/carouselgen.hocon`:
+
+```bash
+npm run build:network
+```

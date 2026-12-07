@@ -1,0 +1,86 @@
+{
+  "brand": "CarouselGen Assistant",
+  "networks": [
+    {
+      "name": "carouselgen",
+      "front_man": "carousel_concierge",
+      "hocon": "./carouselgen.network.json",
+      "description": "Transform LinkedIn posts or ideas into 7-9 slide hand-drawn whiteboard carousels, refine slide prompts, generate whiteboard illustrations with Vision Spelling QA, and export to PDF.",
+      "tags": [
+        "agentified-website",
+        "linkedin-carousel",
+        "whiteboard",
+        "content-creation"
+      ],
+      "sample_queries": [
+        "What is the current state of my carousel workspace?",
+        "Plan a 7-slide whiteboard carousel from this LinkedIn post",
+        "Generate all pending whiteboard slide drawings",
+        "Export my finished carousel slides to PDF"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://openrouter.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://openrouter.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "open",
+    "deny_origins": [],
+    "note": "Cross-origin bridge exposes read-only capabilities and consent-gated write actions; local chat declines unapproved outbound peer calls."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "carouselgen",
+    "front_man": "carousel_concierge",
+    "available": false,
+    "reason": "This is a static client-side SPA; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#5a8fd8"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "carouselgen",
+        "front_man": "carousel_concierge",
+        "aliases": [
+          "carouselgen",
+          "carousel_concierge"
+        ],
+        "url": "carouselgen"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_app_state",
+      "set_carousel_inputs",
+      "plan_carousel",
+      "update_slide_prompt",
+      "generate_slide",
+      "generate_all_slides",
+      "cancel_generation",
+      "export_pdf",
+      "navigate_to_section"
+    ]
+  }
+}

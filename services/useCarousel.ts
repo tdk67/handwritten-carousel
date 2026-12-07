@@ -1,0 +1,294 @@
+import React from 'react';
+import { appConfig } from '../config';
+import { AppState, SlideData, UserBranding } from '../types';
+import { planCarousel, generateSlideImage, SlideGenerationResult } from './openRouterClient';
+import { generatePDF } from '../utils';
+
+interface UseCarouselParams {
+  apiKey: string;
+  textModel: string;
+  imageModel: string;
+  onRequireKey: () => void;
+}
+
+export function useCarousel({ apiKey, textModel, imageModel, onRequireKey }: UseCarouselParams) {
+  const [state, setState] = React.useState<AppState>({
+    postText: '',
+    screenshots: [],
+    branding: { ...appConfig.carousel.defaultBranding },
+    slides: [],
+    isPlanning: false,
+  });
+  const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
+
+  const stateRef = React.useRef(state);
+  stateRef.current = state;
+
+  const configRef = React.useRef({ apiKey, textModel, imageModel });
+  configRef.current = { apiKey, textModel, imageModel };
+
+  const abortControllerRef = React.useRef<AbortController | null>(null);
+  const planGenerationIdRef = React.useRef(0);
+
+  const isGeneratingAny = state.slides.some((s) => s.isGenerating);
+  const generatedCount = state.slides.filter((s) => Boolean(s.imageUrl)).length;
+
+  const cancelGeneration = React.useCallback(() => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort(new Error('Generation cancelled by user.'));
+      abortControllerRef.current = null;
+      setState((prev) => ({
+        ...prev,
+        isPlanning: false,
+        slides: prev.slides.map((s) => (s.isGenerating ? { ...s, isGenerating: false } : s)),
+      }));
+      return true;
+    }
+    return false;
+  }, []);
+
+  const setPostText = React.useCallback((postText: string) => {
+    setState((prev) => ({ ...prev, postText }));
+  }, []);
+
+  const setScreenshots = React.useCallback((updater: React.SetStateAction<string[]>) => {
+    setState((prev) => ({
+      ...prev,
+      screenshots: typeof updater === 'function' ? updater(prev.screenshots) : updater,
+    }));
+  }, []);
+
+  const setBranding = React.useCallback((branding: UserBranding) => {
+    setState((prev) => ({ ...prev, branding }));
+  }, []);
+
+  const updateSlidePrompt = React.useCallback((id: string, newPrompt: string) => {
+    setState((prev) => ({
+      ...prev,
+      slides: prev.slides.map((s) => (s.id === id ? { ...s, visualPrompt: newPrompt } : s)),
+    }));
+  }, []);
+
+  const updateSlideLabels = React.useCallback((id: string, textLabels: string[]) => {
+    setState((prev) => ({
+      ...prev,
+      slides: prev.slides.map((s) => (s.id === id ? { ...s, textLabels } : s)),
+    }));
+  }, []);
+
+  const runPlan = React.useCallback(
+    async (overrides?: { postText?: string; branding?: UserBranding }): Promise<{
+      ok: boolean;
+      slides?: SlideData[];
+      reason?: string;
+    }> => {
+      const { apiKey: k, textModel: tm } = configRef.current;
+      if (!k.trim()) {
+        onRequireKey();
+        return { ok: false, reason: 'OpenRouter API key is missing. Connect your key in Settings first.' };
+      }
+
+      const cur = stateRef.current;
+      const targetPost = (overrides?.postText ?? cur.postText).trim();
+      if (!targetPost) {
+        return { ok: false, reason: 'Post text is empty. Enter LinkedIn post content first.' };
+      }
+      const targetBranding = overrides?.branding ?? cur.branding;
+
+      cancelGeneration();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      const runId = ++planGenerationIdRef.current;
+
+      setErrorMessage(null);
+      setState((prev) => ({
+        ...prev,
+        isPlanning: true,
+        postText: targetPost,
+        branding: targetBranding,
+      }));
+
+      try {
+        const plan = await planCarousel(targetPost, cur.screenshots, targetBranding, k, tm, controller.signal);
+        if (planGenerationIdRef.current !== runId) {
+          return { ok: false, reason: 'Plan superseded by a newer request.' };
+        }
+        const initialSlides: SlideData[] = plan.map((p) => ({ ...p, isGenerating: false }));
+        setState((prev) => ({ ...prev, slides: initialSlides, isPlanning: false }));
+        document.getElementById('workspace')?.scrollIntoView({ behavior: 'smooth' });
+        return { ok: true, slides: initialSlides };
+      } catch (err: unknown) {
+        const reason = err instanceof Error ? err.message : 'Failed to plan carousel.';
+        if (planGenerationIdRef.current === runId) {
+          setState((prev) => ({ ...prev, isPlanning: false }));
+          if (!controller.signal.aborted) {
+            setErrorMessage(reason);
+          }
+        }
+        return { ok: false, reason };
+      } finally {
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+        }
+      }
+    },
+    [cancelGeneration, onRequireKey]
+  );
+
+  const runGenerateSlide = React.useCallback(
+    async (id: string, signal?: AbortSignal): Promise<{ ok: boolean; result?: SlideGenerationResult; reason?: string }> => {
+      const { apiKey: k, textModel: tm, imageModel: im } = configRef.current;
+      if (!k.trim()) {
+        onRequireKey();
+        return { ok: false, reason: 'OpenRouter API key is missing. Connect your key in Settings first.' };
+      }
+
+      const cur = stateRef.current;
+      const slide = cur.slides.find((s) => s.id === id);
+      if (!slide) {
+        return { ok: false, reason: 'Slide not found.' };
+      }
+
+      const runId = planGenerationIdRef.current;
+      const localController = signal ? null : new AbortController();
+      if (localController) {
+        abortControllerRef.current = localController;
+      }
+      const activeSignal = signal ?? localController!.signal;
+
+      setErrorMessage(null);
+      setState((prev) => ({
+        ...prev,
+        slides: prev.slides.map((s) => (s.id === id ? { ...s, isGenerating: true, error: undefined } : s)),
+      }));
+
+      try {
+        const result = await generateSlideImage(
+          slide.visualPrompt,
+          cur.branding,
+          slide.textLabels || [],
+          k,
+          tm,
+          im,
+          activeSignal
+        );
+
+        if (planGenerationIdRef.current !== runId) {
+          return { ok: false, reason: 'Generation discarded after workspace reset.' };
+        }
+
+        setState((prev) => ({
+          ...prev,
+          slides: prev.slides.map((s) =>
+            s.id === id
+              ? {
+                  ...s,
+                  imageUrl: result.imageUrl,
+                  qaStatus: result.qaStatus,
+                  qaFeedback: result.qaFeedback,
+                  qaAttempts: result.attemptsUsed,
+                  isGenerating: false,
+                }
+              : s
+          ),
+        }));
+        return { ok: true, result };
+      } catch (err: unknown) {
+        const reason = err instanceof Error ? err.message : 'Slide generation failed.';
+        if (planGenerationIdRef.current === runId) {
+          setState((prev) => ({
+            ...prev,
+            slides: prev.slides.map((s) =>
+              s.id === id ? { ...s, isGenerating: false, error: activeSignal.aborted ? undefined : reason } : s
+            ),
+          }));
+        }
+        return { ok: false, reason };
+      } finally {
+        if (localController && abortControllerRef.current === localController) {
+          abortControllerRef.current = null;
+        }
+      }
+    },
+    [onRequireKey]
+  );
+
+  const runGenerateAll = React.useCallback(async (): Promise<{
+    ok: boolean;
+    generatedCount: number;
+    totalSlides: number;
+    reason?: string;
+  }> => {
+    const { apiKey: k } = configRef.current;
+    if (!k.trim()) {
+      onRequireKey();
+      return { ok: false, generatedCount: 0, totalSlides: stateRef.current.slides.length, reason: 'OpenRouter API key is missing.' };
+    }
+
+    const pending = stateRef.current.slides.filter((s) => !s.imageUrl && !s.isGenerating);
+    if (pending.length === 0) {
+      return { ok: true, generatedCount: 0, totalSlides: stateRef.current.slides.length };
+    }
+
+    cancelGeneration();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    let count = 0;
+    for (const slide of pending) {
+      if (controller.signal.aborted) break;
+      const res = await runGenerateSlide(slide.id, controller.signal);
+      if (res.ok) count += 1;
+    }
+
+    if (abortControllerRef.current === controller) {
+      abortControllerRef.current = null;
+    }
+
+    return { ok: true, generatedCount: count, totalSlides: stateRef.current.slides.length };
+  }, [cancelGeneration, onRequireKey, runGenerateSlide]);
+
+  const startOver = React.useCallback(() => {
+    cancelGeneration();
+    planGenerationIdRef.current += 1;
+    setErrorMessage(null);
+    setState((prev) => ({ ...prev, slides: [] }));
+  }, [cancelGeneration]);
+
+  const exportPdf = React.useCallback(async (): Promise<{
+    ok: boolean;
+    exportedCount?: number;
+    filename?: string;
+    reason?: string;
+  }> => {
+    const images = stateRef.current.slides.map((s) => s.imageUrl).filter((u): u is string => Boolean(u));
+    if (images.length === 0) {
+      const reason = 'No generated slide drawings to export. Generate at least one slide first.';
+      setErrorMessage(reason);
+      return { ok: false, reason };
+    }
+    const filename = appConfig.carousel.pdf.defaultFilename;
+    await generatePDF(images, filename);
+    return { ok: true, exportedCount: images.length, filename };
+  }, []);
+
+  return {
+    state,
+    stateRef,
+    errorMessage,
+    setErrorMessage,
+    isGeneratingAny,
+    generatedCount,
+    setPostText,
+    setScreenshots,
+    setBranding,
+    updateSlidePrompt,
+    updateSlideLabels,
+    runPlan,
+    runGenerateSlide,
+    runGenerateAll,
+    cancelGeneration,
+    startOver,
+    exportPdf,
+  };
+}

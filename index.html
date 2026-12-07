@@ -1,45 +1,99 @@
-
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CarouselGen — Handwritten Slide Generator</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Shantell+Sans:wght@400;600;800&family=Nunito:wght@400;600;700&family=Patrick+Hand&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/index.css">
-<script type="importmap">
-{
-  "imports": {
-    "react/": "https://esm.sh/react@^19.2.3/",
-    "react": "https://esm.sh/react@^19.2.3",
-    "react-dom/": "https://esm.sh/react-dom@^19.2.3/",
-    "@google/genai": "https://esm.sh/@google/genai@^1.37.0"
+  <meta name="description"
+    content="Transform LinkedIn posts into 7-9 slide hand-drawn whiteboard carousels with AI storyboard planning, automated Vision Spelling QA, and 3:4 PDF export.">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Person",
+        "name": "Tamas Deak",
+        "url": "https://tdeak67.com",
+        "sameAs": [
+          "https://github.com/tdk67",
+          "https://www.linkedin.com/in/tdeak67"
+        ]
+      },
+      {
+        "@type": "Organization",
+        "name": "CarouselGen",
+        "url": "https://handwritten-carousel.vercel.app",
+        "email": "mailto:hello@tdeak67.com",
+        "founder": {
+          "@type": "Person",
+          "name": "Tamas Deak",
+          "url": "https://tdeak67.com"
+        }
+      },
+      {
+        "@type": "Service",
+        "name": "CarouselGen Handwritten Whiteboard Carousel Generator",
+        "description": "Client-side AI tool that converts LinkedIn posts and screenshots into 7-9 slide hand-drawn whiteboard carousels with automated spelling QA and 3:4 PDF export.",
+        "url": "https://handwritten-carousel.vercel.app",
+        "provider": {
+          "@type": "Organization",
+          "name": "CarouselGen",
+          "url": "https://handwritten-carousel.vercel.app"
+        },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    ]
   }
-}
-</script>
+  </script>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Shantell+Sans:wght@400;600;800&family=Nunito:wght@400;600;700&family=Patrick+Hand&family=Kalam:wght@400;700&display=swap"
+    rel="stylesheet">
 </head>
+
 <body>
   <!-- SVG filters that apply wobbly lines to drawings -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
       <filter id="wob1" x="-8%" y="-8%" width="116%" height="116%">
-        <feTurbulence type="fractalNoise" baseFrequency="0.012" numOctaves="2" seed="7" result="n"/>
-        <feDisplacementMap in="SourceGraphic" in2="n" scale="4"/>
+        <feTurbulence type="fractalNoise" baseFrequency="0.012" numOctaves="2" seed="7" result="n" />
+        <feDisplacementMap in="SourceGraphic" in2="n" scale="4" />
       </filter>
       <filter id="wob2" x="-8%" y="-8%" width="116%" height="116%">
-        <feTurbulence type="fractalNoise" baseFrequency="0.016" numOctaves="2" seed="23" result="n"/>
-        <feDisplacementMap in="SourceGraphic" in2="n" scale="5"/>
+        <feTurbulence type="fractalNoise" baseFrequency="0.016" numOctaves="2" seed="23" result="n" />
+        <feDisplacementMap in="SourceGraphic" in2="n" scale="5" />
       </filter>
       <filter id="wob3" x="-8%" y="-8%" width="116%" height="116%">
-        <feTurbulence type="fractalNoise" baseFrequency="0.02" numOctaves="2" seed="41" result="n"/>
-        <feDisplacementMap in="SourceGraphic" in2="n" scale="3"/>
+        <feTurbulence type="fractalNoise" baseFrequency="0.02" numOctaves="2" seed="41" result="n" />
+        <feDisplacementMap in="SourceGraphic" in2="n" scale="3" />
       </filter>
     </defs>
   </svg>
-  
-  <div id="root"></div>
-<script type="module" src="/index.tsx"></script>
+
+  <div id="root">
+    <main>
+      <h1>CarouselGen — Handwritten Whiteboard Carousel Generator</h1>
+      <p>
+        Turn LinkedIn posts, notes, and screenshots into 7 to 9 slide hand-drawn whiteboard carousels ready for PDF
+        export.
+        CarouselGen plans your educational storyboard, draws clean marker-style diagrams with your branding, runs an
+        automated
+        vision spelling QA loop, and compiles a 3:4 LinkedIn-ready PDF directly in your browser using your own
+        OpenRouter API key.
+      </p>
+      <p>
+        <a href="#workspace">Create a Carousel</a> ·
+        <a href="/agent-manifest.json">Agent Manifest</a> ·
+        <a href="/llms.txt">LLMs Summary</a> ·
+        <a href="mailto:hello@tdeak67.com">Contact</a>
+      </p>
+    </main>
+  </div>
+  <script type="module" src="/index.tsx"></script>
 </body>
+
 </html>
