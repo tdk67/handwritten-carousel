@@ -4,12 +4,17 @@
   "contactEmail": "hello@tdeak67.com",
   "openRouter": {
     "baseUrl": "https://openrouter.ai/api/v1",
-    "defaultTextModel": "google/gemini-2.5-flash",
+    "defaultTextModel": "google/gemini-3.8-flash",
     "defaultImageModel": "google/gemini-3.1-flash-image-preview",
     "requestTimeoutMs": 60000,
     "imageTimeoutMs": 120000,
     "maxRetries": 2,
     "retryBaseDelayMs": 1000
+  },
+  "agent": {
+    "runtimeUrl": "/runtime/index.js",
+    "sandboxWorkerUrl": "/runtime/sandbox-worker.js",
+    "maxActionTimeoutMs": 300000
   },
   "carousel": {
     "minSlides": 7,

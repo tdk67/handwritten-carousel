@@ -1,19 +1,25 @@
 import React from 'react';
 import { appConfig } from '../config';
 
-export const HeroAndExplainer: React.FC = () => (
-  <header className="wrap py-8 text-center">
-    <div className="max-w-3xl mx-auto">
-      <h1 className="text-4xl sm:text-6xl font-extrabold mb-6 leading-[1.1] tracking-tight rotate-[-0.4deg]">
-        Turn LinkedIn Posts into{' '}
-        <span className="relative inline-block px-2 bg-[var(--wash-a)] border-b-4 border-[var(--paint-a)] rounded-sm">
-          Whiteboard
-        </span>{' '}
-        Carousels
-      </h1>
-      <p className="text-lg sm:text-xl text-[var(--ink-soft)] mb-8 max-w-2xl mx-auto font-medium">
-        Automatically structure text or screenshots into 7–9 hand-drawn slides, self-correct spelling with AI Vision QA, and export to PDF.
-      </p>
+export const HeroAndExplainer: React.FC = () => {
+  const slideRangeDash = `${appConfig.carousel.minSlides}–${appConfig.carousel.maxSlides}`;
+  const slideRangeAscii = `${appConfig.carousel.minSlides}-${appConfig.carousel.maxSlides}`;
+  const maxQa = appConfig.carousel.maxQaAttempts;
+  const aspectRatio = appConfig.carousel.imageAspectRatio;
+
+  return (
+    <header className="wrap py-8 text-center">
+      <div className="max-w-3xl mx-auto">
+        <h1 className="text-4xl sm:text-6xl font-extrabold mb-6 leading-[1.1] tracking-tight rotate-[-0.4deg]">
+          Turn LinkedIn Posts into{' '}
+          <span className="relative inline-block px-2 bg-[var(--wash-a)] border-b-4 border-[var(--paint-a)] rounded-sm">
+            Whiteboard
+          </span>{' '}
+          Carousels
+        </h1>
+        <p className="text-lg sm:text-xl text-[var(--ink-soft)] mb-8 max-w-2xl mx-auto font-medium">
+          Automatically structure text or screenshots into {slideRangeDash} hand-drawn slides, self-correct spelling with AI Vision QA, and export to PDF.
+        </p>
 
       <div className="flex flex-wrap justify-center gap-4">
         <a href="#workspace" className="btn-handwritten">
@@ -101,7 +107,7 @@ export const HeroAndExplainer: React.FC = () => (
           <text x="385" y="390" fontFamily="Nunito" fontSize="13" fill="var(--ink-soft)" textAnchor="middle">
             <tspan x="385" dy="0">Vision-capable LLM</tspan>
             <tspan x="385" dy="18">structures a clean</tspan>
-            <tspan x="385" dy="18">7-9 slide sequence</tspan>
+            <tspan x="385" dy="18">{slideRangeAscii} slide sequence</tspan>
             <tspan x="385" dy="18">and diagram ideas</tspan>
           </text>
         </g>
@@ -134,7 +140,7 @@ export const HeroAndExplainer: React.FC = () => (
             <tspan x="615" dy="0">Vision spelling QA</tspan>
             <tspan x="615" dy="18">verifies every pass</tspan>
             <tspan x="615" dy="18">and re-sketches up</tspan>
-            <tspan x="615" dy="18">to 3 total attempts</tspan>
+            <tspan x="615" dy="18">to {maxQa} total attempts</tspan>
           </text>
         </g>
 
@@ -162,7 +168,7 @@ export const HeroAndExplainer: React.FC = () => (
 
           <text x="845" y="390" fontFamily="Nunito" fontSize="13" fill="var(--ink-soft)" textAnchor="middle">
             <tspan x="845" dy="0">Downloads a compiled</tspan>
-            <tspan x="845" dy="18">PDF in 3:4 aspect</tspan>
+            <tspan x="845" dy="18">PDF in {aspectRatio} aspect</tspan>
             <tspan x="845" dy="18">ratio ready to upload</tspan>
             <tspan x="845" dy="18">straight to LinkedIn</tspan>
           </text>
@@ -182,9 +188,15 @@ export const HeroAndExplainer: React.FC = () => (
       </svg>
     </div>
   </header>
-);
+  );
+};
 
-export const HowItWorksAndFeatures: React.FC = () => (
+export const HowItWorksAndFeatures: React.FC = () => {
+  const slideRangeDash = `${appConfig.carousel.minSlides}–${appConfig.carousel.maxSlides}`;
+  const maxQa = appConfig.carousel.maxQaAttempts;
+  const aspectRatio = appConfig.carousel.imageAspectRatio;
+
+  return (
   <>
     <svg className="divider" viewBox="0 0 560 22" preserveAspectRatio="none" aria-hidden="true">
       <path d="M6 12 Q 76 4 146 12 T 286 12 T 426 12 T 554 11" fill="none" stroke="var(--ink)" strokeWidth="2.4" strokeLinecap="round" opacity="0.5" filter="url(#wob2)" />
@@ -266,13 +278,13 @@ export const HowItWorksAndFeatures: React.FC = () => (
           <div className="card-handwritten">
             <span className="tape"></span>
             <h3 className="text-lg font-bold mb-2 mt-2">AI Slide Breakdown</h3>
-            <p className="text-[var(--ink-soft)] text-xs">Converts long posts into structured, narrative whiteboard outline flows of 7–9 slides.</p>
+            <p className="text-[var(--ink-soft)] text-xs">Converts long posts into structured, narrative whiteboard outline flows of {slideRangeDash} slides.</p>
           </div>
 
           <div className="card-handwritten">
             <span className="tape"></span>
             <h3 className="text-lg font-bold mb-2 mt-2">Self-Correction QA</h3>
-            <p className="text-[var(--ink-soft)] text-xs">Verifies whiteboard labels with Vision QA on every pass, self-correcting up to 3 attempts.</p>
+            <p className="text-[var(--ink-soft)] text-xs">Verifies whiteboard labels with Vision QA on every pass, self-correcting up to {maxQa} attempts.</p>
           </div>
 
           <div className="card-handwritten">
@@ -284,7 +296,7 @@ export const HowItWorksAndFeatures: React.FC = () => (
           <div className="card-handwritten">
             <span className="tape"></span>
             <h3 className="text-lg font-bold mb-2 mt-2">LinkedIn Optimized</h3>
-            <p className="text-[var(--ink-soft)] text-xs">Downloads a document PDF formatted in 3:4 aspect ratio to maximize mobile feed engagement.</p>
+            <p className="text-[var(--ink-soft)] text-xs">Downloads a document PDF formatted in {aspectRatio} aspect ratio to maximize mobile feed engagement.</p>
           </div>
         </div>
       </div>
@@ -339,7 +351,8 @@ export const HowItWorksAndFeatures: React.FC = () => (
       </div>
     </section>
   </>
-);
+  );
+};
 
 export const SiteFooter: React.FC = () => (
   <footer className="bg-[var(--wash-a)] border-t-2 border-solid border-current mt-12 py-10 text-center">

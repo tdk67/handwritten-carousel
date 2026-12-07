@@ -38,14 +38,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const keyInputRef = React.useRef<HTMLInputElement>(null);
   const onCloseRef = React.useRef(onClose);
   onCloseRef.current = onClose;
+  const wasOpenRef = React.useRef(false);
 
-  // Sync transactional draft values only when the dialog opens
+  // Sync transactional draft values strictly on closed -> open transition
   React.useEffect(() => {
-    if (!isOpen) return;
-    setDraftKey(initialApiKey);
-    setDraftTextModel(initialTextModel);
-    setDraftImageModel(initialImageModel);
-    setValidationResult(null);
+    if (isOpen && !wasOpenRef.current) {
+      setDraftKey(initialApiKey);
+      setDraftTextModel(initialTextModel);
+      setDraftImageModel(initialImageModel);
+      setValidationResult(null);
+    }
+    wasOpenRef.current = isOpen;
   }, [isOpen, initialApiKey, initialTextModel, initialImageModel]);
 
   // Manage initial focus, Escape key, and focus trap strictly on open/close transitions
@@ -57,6 +60,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         onCloseRef.current();
         return;
       }

@@ -1,7 +1,8 @@
 import React from 'react';
 import { appConfig } from '../config';
 import { AppState, SlideData, UserBranding } from '../types';
-import { planCarousel, generateSlideImage, SlideGenerationResult } from './openRouterClient';
+import { openRouterProvider } from './openRouterClient';
+import { CarouselProviderPort, SlideGenerationResult } from './providerPort';
 import { generatePDF } from '../utils';
 
 interface UseCarouselParams {
@@ -9,9 +10,18 @@ interface UseCarouselParams {
   textModel: string;
   imageModel: string;
   onRequireKey: () => void;
+  onPlanSuccess?: () => void;
+  provider?: CarouselProviderPort;
 }
 
-export function useCarousel({ apiKey, textModel, imageModel, onRequireKey }: UseCarouselParams) {
+export function useCarousel({
+  apiKey,
+  textModel,
+  imageModel,
+  onRequireKey,
+  onPlanSuccess,
+  provider = openRouterProvider,
+}: UseCarouselParams) {
   const [state, setState] = React.useState<AppState>({
     postText: '',
     screenshots: [],
@@ -27,7 +37,14 @@ export function useCarousel({ apiKey, textModel, imageModel, onRequireKey }: Use
   const configRef = React.useRef({ apiKey, textModel, imageModel });
   configRef.current = { apiKey, textModel, imageModel };
 
+  const providerRef = React.useRef(provider);
+  providerRef.current = provider;
+
+  const onPlanSuccessRef = React.useRef(onPlanSuccess);
+  onPlanSuccessRef.current = onPlanSuccess;
+
   const activeControllersRef = React.useRef<Set<AbortController>>(new Set());
+  const generatingSlideIdsRef = React.useRef<Set<string>>(new Set());
   const planGenerationIdRef = React.useRef(0);
 
   const isGeneratingAny = state.slides.some((s) => s.isGenerating);
@@ -41,6 +58,7 @@ export function useCarousel({ apiKey, textModel, imageModel, onRequireKey }: Use
       controller.abort(new Error('Generation cancelled by user.'));
     }
     activeControllersRef.current.clear();
+    generatingSlideIdsRef.current.clear();
     setState((prev) => ({
       ...prev,
       isPlanning: false,
@@ -111,13 +129,20 @@ export function useCarousel({ apiKey, textModel, imageModel, onRequireKey }: Use
       }));
 
       try {
-        const plan = await planCarousel(targetPost, cur.screenshots, targetBranding, k, tm, controller.signal);
+        const plan = await providerRef.current.planCarousel(
+          targetPost,
+          cur.screenshots,
+          targetBranding,
+          k,
+          tm,
+          controller.signal
+        );
         if (planGenerationIdRef.current !== runId) {
           return { ok: false, reason: 'Plan superseded by a newer request.' };
         }
         const initialSlides: SlideData[] = plan.map((p) => ({ ...p, isGenerating: false }));
         setState((prev) => ({ ...prev, slides: initialSlides, isPlanning: false }));
-        document.getElementById('workspace')?.scrollIntoView({ behavior: 'smooth' });
+        onPlanSuccessRef.current?.();
         return { ok: true, slides: initialSlides };
       } catch (err: unknown) {
         const reason = err instanceof Error ? err.message : 'Failed to plan carousel.';
@@ -148,6 +173,9 @@ export function useCarousel({ apiKey, textModel, imageModel, onRequireKey }: Use
       if (!slide) {
         return { ok: false, reason: 'Slide not found.' };
       }
+      if (slide.isGenerating || generatingSlideIdsRef.current.has(id)) {
+        return { ok: false, reason: 'Slide is already being generated.' };
+      }
 
       const runId = planGenerationIdRef.current;
       const localController = signal ? null : new AbortController();
@@ -156,6 +184,7 @@ export function useCarousel({ apiKey, textModel, imageModel, onRequireKey }: Use
       }
       const activeSignal = signal ?? localController!.signal;
 
+      generatingSlideIdsRef.current.add(id);
       setErrorMessage(null);
       setState((prev) => ({
         ...prev,
@@ -163,7 +192,7 @@ export function useCarousel({ apiKey, textModel, imageModel, onRequireKey }: Use
       }));
 
       try {
-        const result = await generateSlideImage(
+        const result = await providerRef.current.generateSlideImage(
           slide.visualPrompt,
           cur.branding,
           slide.textLabels || [],
@@ -205,6 +234,7 @@ export function useCarousel({ apiKey, textModel, imageModel, onRequireKey }: Use
         }
         return { ok: false, reason };
       } finally {
+        generatingSlideIdsRef.current.delete(id);
         if (localController) {
           activeControllersRef.current.delete(localController);
         }
@@ -225,7 +255,9 @@ export function useCarousel({ apiKey, textModel, imageModel, onRequireKey }: Use
       return { ok: false, generatedCount: 0, totalSlides: stateRef.current.slides.length, reason: 'OpenRouter API key is missing.' };
     }
 
-    const pending = stateRef.current.slides.filter((s) => !s.imageUrl && !s.isGenerating);
+    const pending = stateRef.current.slides.filter(
+      (s) => !s.imageUrl && !s.isGenerating && !generatingSlideIdsRef.current.has(s.id)
+    );
     if (pending.length === 0) {
       return { ok: true, generatedCount: 0, totalSlides: stateRef.current.slides.length };
     }
@@ -249,6 +281,7 @@ export function useCarousel({ apiKey, textModel, imageModel, onRequireKey }: Use
 
   const startOver = React.useCallback(() => {
     cancelGeneration();
+    generatingSlideIdsRef.current.clear();
     planGenerationIdRef.current += 1;
     setErrorMessage(null);
     setState((prev) => ({ ...prev, slides: [] }));

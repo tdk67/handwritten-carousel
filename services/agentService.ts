@@ -1,19 +1,95 @@
 import { appConfig } from '../config';
 
 export interface ActionConfirmItem {
-  name?: string;
+  action: string;
   description?: string;
+  origin?: string;
   effect?: string;
   arguments?: Record<string, unknown>;
 }
 
+export interface CruseTableComponent {
+  id: string;
+  kind: 'table';
+  columns: string[];
+  rows: Array<Array<string | number | boolean | null>>;
+}
+
+export interface CruseInfoComponent {
+  id: string;
+  kind: 'info';
+  fields: Record<string, string | number | boolean | null>;
+}
+
+export interface CruseReportComponent {
+  id: string;
+  kind: 'report';
+  markdown: string;
+}
+
+export interface CruseActionComponent {
+  id: string;
+  kind: 'action';
+  action: string;
+  label?: string;
+  arguments?: Record<string, unknown>;
+}
+
+export interface CruseChoiceComponent {
+  id: string;
+  kind: 'choice';
+  options: Array<{ label?: string; value?: string; description?: string }>;
+}
+
+export interface CruseConfirmComponent {
+  id: string;
+  kind: 'confirm';
+  confirmText: string;
+  confirmLabel?: string;
+}
+
+export type CruseComponent =
+  | CruseTableComponent
+  | CruseInfoComponent
+  | CruseReportComponent
+  | CruseActionComponent
+  | CruseChoiceComponent
+  | CruseConfirmComponent;
+
+export interface CrusePresentation {
+  version: number;
+  components: CruseComponent[];
+}
+
+export type AgentStreamEvent =
+  | { type: 'delta'; text: string }
+  | {
+      type: 'completed';
+      turnId?: string;
+      text?: string;
+      presentation?: CrusePresentation | null;
+    };
+
+export interface ActionReceipt {
+  action: string;
+  requestId?: string;
+  status: string;
+  result?: unknown;
+  error?: string;
+}
+
 interface RuntimeTurnEvent {
   type: string;
+  turnId?: string;
   visibility?: string;
   delta?: string;
   tool?: { name?: string };
   source?: { agent?: string };
-  result?: { text?: string };
+  result?: {
+    turnId?: string;
+    text?: string;
+    presentation?: CrusePresentation | null;
+  };
 }
 
 interface RuntimeEngine {
@@ -24,6 +100,11 @@ interface RuntimeEngine {
   actions?: { catalog?: (arg: { base?: string; network?: string }) => Array<{ name: string }> };
   loadTop: () => Promise<unknown>;
   streamTurn: (userText: string) => AsyncIterable<RuntimeTurnEvent>;
+  submitActions?: (args: {
+    turnId: string;
+    componentId: string;
+    values?: Record<string, unknown>;
+  }) => Promise<ActionReceipt[] | null>;
 }
 
 let cachedKey = '';
@@ -54,7 +135,7 @@ async function getOrCreateEngine(
     return cachedEngine;
   }
 
-  const runtimeUrl = '/runtime/index.js';
+  const runtimeUrl = appConfig.agent.runtimeUrl;
   const runtimeMod = (await import(/* @vite-ignore */ runtimeUrl)) as {
     Engine: new (opts: Record<string, unknown>) => RuntimeEngine;
     TraceBus: new () => unknown;
@@ -64,7 +145,7 @@ async function getOrCreateEngine(
   const engine = new runtimeMod.Engine({
     originUrl: window.location.origin,
     trace,
-    sandboxWorkerUrl: '/runtime/sandbox-worker.js',
+    sandboxWorkerUrl: appConfig.agent.sandboxWorkerUrl,
     byokKey: cleanKey,
     routerOverride: appConfig.openRouter.baseUrl,
     modelOverride: cleanModel,
@@ -102,7 +183,7 @@ export async function* streamAgentTurn(
   textModel: string,
   onStatus?: (statusText: string) => void,
   onActionConfirm?: (items: ActionConfirmItem[]) => Promise<boolean>
-): AsyncGenerator<string, void, unknown> {
+): AsyncGenerator<AgentStreamEvent, void, unknown> {
   if (!apiKey.trim()) {
     throw new Error('OpenRouter API key is not connected yet. Click "Connect OpenRouter" first.');
   }
@@ -120,12 +201,39 @@ export async function* streamAgentTurn(
         onStatus?.(`Running ${label}…`);
       } else if (ev.type === 'agent.output.delta' && ev.visibility === 'user' && ev.delta) {
         streamedAny = true;
-        yield ev.delta;
-      } else if (ev.type === 'turn.completed' && !streamedAny && ev.result?.text) {
-        streamedAny = true;
-        yield ev.result.text;
+        yield { type: 'delta', text: ev.delta };
+      } else if (ev.type === 'turn.completed') {
+        yield {
+          type: 'completed',
+          turnId: ev.turnId || ev.result?.turnId,
+          text: !streamedAny ? ev.result?.text : undefined,
+          presentation: ev.result?.presentation ?? null,
+        };
       }
     }
+  } finally {
+    onStatus?.('');
+  }
+}
+
+export async function submitAgentAction(
+  turnId: string,
+  componentId: string,
+  apiKey: string,
+  textModel: string,
+  onStatus?: (statusText: string) => void,
+  onActionConfirm?: (items: ActionConfirmItem[]) => Promise<boolean>
+): Promise<ActionReceipt[] | null> {
+  if (!apiKey.trim()) {
+    throw new Error('OpenRouter API key is not connected yet. Click "Connect OpenRouter" first.');
+  }
+  const engine = await getOrCreateEngine(apiKey, textModel, onStatus, onActionConfirm);
+  if (typeof engine.submitActions !== 'function') {
+    throw new Error('Runtime engine does not support CRUSE action submissions.');
+  }
+  onStatus?.('Running selected action…');
+  try {
+    return await engine.submitActions({ turnId, componentId });
   } finally {
     onStatus?.('');
   }

@@ -5,6 +5,15 @@ import {
   generateSlideImage,
 } from '../services/openRouterClient';
 import { detectPdfImageFormat } from '../utils';
+import {
+  getStoredApiKey,
+  storeApiKey,
+  resetKeyStoreCache,
+} from '../keyStore';
+import {
+  getReadinessStatus,
+  headlessPlanCarousel,
+} from '../services/carouselBridgeStore';
 
 function makeSlide(title: string) {
   return {
@@ -60,7 +69,7 @@ describe('detectPdfImageFormat', () => {
   });
 });
 
-describe('generateSlideImage QA loop', () => {
+describe('generateSlideImage QA loop and retry policy', () => {
   const fetchMock = vi.fn();
 
   beforeEach(() => {
@@ -153,5 +162,134 @@ describe('generateSlideImage QA loop', () => {
 
     expect(res.qaStatus).toBe('skipped');
     expect(res.qaFeedback).toContain('400');
+  });
+
+  it('does NOT retry paid /images POST on 502/504 gateway errors', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('Bad Gateway', { status: 502 }));
+
+    await expect(
+      generateSlideImage(
+        'Draw a funnel',
+        { name: '', website: '' },
+        ['Funnel'],
+        'sk-or-test',
+        'google/gemini-2.5-flash',
+        'google/gemini-3.1-flash-image-preview'
+      )
+    ).rejects.toThrow(/502/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries /images POST on 429 rate limit and cancels the 429 body before retrying', async () => {
+    const rateLimitRes = new Response('Too Many Requests', { status: 429 });
+    const cancelSpy = vi.spyOn(rateLimitRes.body!, 'cancel');
+
+    fetchMock
+      .mockResolvedValueOnce(rateLimitRes)
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: [{ b64_json: 'ZmFrZQ==' }] }), { status: 200 })
+      );
+
+    const res = await generateSlideImage(
+      'Draw a funnel',
+      { name: '', website: '' },
+      [],
+      'sk-or-test',
+      'google/gemini-2.5-flash',
+      'google/gemini-3.1-flash-image-preview'
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+    expect(res.imageUrl).toBe('data:image/png;base64,ZmFrZQ==');
+  });
+});
+
+describe('keyStore and carouselBridgeStore IndexedDB behavior', () => {
+  beforeEach(() => {
+    resetKeyStoreCache();
+  });
+
+  afterEach(() => {
+    resetKeyStoreCache();
+    vi.unstubAllGlobals();
+  });
+
+  it('caches the IndexedDB connection across operations', async () => {
+    const store = new Map<string, string>();
+    const fakeDb = {
+      objectStoreNames: { contains: () => true },
+      createObjectStore: vi.fn(),
+      close: vi.fn(),
+      onclose: null as null | (() => void),
+      onversionchange: null as null | (() => void),
+      transaction: () => ({
+        objectStore: () => ({
+          get: (k: string) => {
+            const req = { result: store.get(k), onsuccess: null as null | (() => void), onerror: null };
+            queueMicrotask(() => req.onsuccess?.());
+            return req;
+          },
+          put: (v: string, k: string) => {
+            store.set(k, v);
+            const req = { onsuccess: null as null | (() => void), onerror: null };
+            queueMicrotask(() => req.onsuccess?.());
+            return req;
+          },
+          delete: (k: string) => {
+            store.delete(k);
+            const req = { onsuccess: null as null | (() => void), onerror: null };
+            queueMicrotask(() => req.onsuccess?.());
+            return req;
+          },
+        }),
+      }),
+    };
+
+    const openSpy = vi.fn(() => {
+      const req = {
+        result: fakeDb,
+        error: null,
+        onupgradeneeded: null as null | (() => void),
+        onsuccess: null as null | (() => void),
+        onerror: null as null | (() => void),
+      };
+      queueMicrotask(() => req.onsuccess?.());
+      return req;
+    });
+
+    vi.stubGlobal('indexedDB', { open: openSpy });
+
+    await storeApiKey('sk-or-cached');
+    const fetched = await getStoredApiKey();
+
+    expect(fetched).toBe('sk-or-cached');
+    expect(openSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('surfaces IndexedDB errors explicitly in keyStore and carouselBridgeStore', async () => {
+    const openFailSpy = vi.fn(() => {
+      const req = {
+        result: null,
+        error: new Error('IndexedDB blocked by private mode'),
+        onupgradeneeded: null,
+        onsuccess: null,
+        onerror: null as null | (() => void),
+      };
+      queueMicrotask(() => req.onerror?.());
+      return req;
+    });
+
+    vi.stubGlobal('indexedDB', { open: openFailSpy });
+
+    await expect(getStoredApiKey()).rejects.toThrow(/private mode/i);
+
+    const readiness = await getReadinessStatus();
+    expect(readiness.hasApiKey).toBe(false);
+    expect(readiness.storageError).toMatch(/private mode/i);
+
+    const planRes = await headlessPlanCarousel({ postText: 'Testing IndexedDB error propagation' });
+    expect(planRes.ok).toBe(false);
+    expect(planRes.reason).toMatch(/private mode/i);
   });
 });

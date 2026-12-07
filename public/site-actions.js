@@ -1,6 +1,7 @@
-import { getLiveBridge, getReadinessStatus } from './carousel-bridge-store.js';
+import { bridgeConfig, getLiveBridge, getReadinessStatus } from './carousel-bridge-store.js';
 
 const SECTIONS = ['top', 'workspace', 'how-it-works', 'features', 'settings'];
+const SLIDE_RANGE = `${bridgeConfig.minSlides}-${bridgeConfig.maxSlides}`;
 
 function requireBridge() {
   const bridge = getLiveBridge();
@@ -11,6 +12,13 @@ function requireBridge() {
     };
   }
   return { ok: true, bridge };
+}
+
+function preferredScrollBehavior() {
+  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    return 'auto';
+  }
+  return 'smooth';
 }
 
 export function registerActions(actions) {
@@ -72,9 +80,9 @@ export function registerActions(actions) {
   actions.register({
     name: 'plan_carousel',
     description:
-      'Analyze postText (or the current postText in the form, plus any uploaded screenshots) with OpenRouter and generate a 7-9 slide whiteboard storyboard in the workspace. Requires an OpenRouter API key configured in settings.',
+      `Analyze postText (or the current postText in the form, plus any uploaded screenshots) with OpenRouter and generate a ${SLIDE_RANGE} slide whiteboard storyboard in the workspace. Requires an OpenRouter API key configured in settings.`,
     effect: 'irreversible',
-    timeoutMs: 300000,
+    timeoutMs: bridgeConfig.planActionTimeoutMs,
     inputSchema: {
       type: 'object',
       properties: {
@@ -141,9 +149,9 @@ export function registerActions(actions) {
   actions.register({
     name: 'generate_slide',
     description:
-      'Generate or regenerate the whiteboard drawing (with Vision Spelling QA up to 3 attempts) for a single slide by slideId or 1-based slideNumber.',
+      `Generate or regenerate the whiteboard drawing (with Vision Spelling QA up to ${bridgeConfig.maxQaAttempts} attempts) for a single slide by slideId or 1-based slideNumber. Do not call this on a slide where isGenerating is true in get_app_state.`,
     effect: 'irreversible',
-    timeoutMs: 300000,
+    timeoutMs: bridgeConfig.generateSlideActionTimeoutMs,
     inputSchema: {
       type: 'object',
       properties: {
@@ -185,8 +193,7 @@ export function registerActions(actions) {
 
   actions.register({
     name: 'cancel_generation',
-    description:
-      'Cancel any in-flight carousel planning or slide image generation.',
+    description: 'Cancel any in-flight carousel planning or slide image generation.',
     effect: 'write',
     inputSchema: {
       type: 'object',
@@ -203,7 +210,7 @@ export function registerActions(actions) {
   actions.register({
     name: 'export_pdf',
     description:
-      'Compile all generated slide images into a 3:4 LinkedIn-ready PDF (my-linkedin-carousel.pdf) and trigger browser download.',
+      `Compile all generated slide images into a ${bridgeConfig.imageAspectRatio} LinkedIn-ready PDF (${bridgeConfig.pdfDefaultFilename}) and trigger browser download.`,
     effect: 'write',
     inputSchema: {
       type: 'object',
@@ -220,8 +227,8 @@ export function registerActions(actions) {
   actions.register({
     name: 'navigate_to_section',
     description:
-      'Scroll the page smoothly to a section (top, workspace, how-it-works, features) or open the OpenRouter settings modal (settings).',
-    effect: 'read',
+      'Scroll the page to a section (top, workspace, how-it-works, features) or open the OpenRouter settings modal (settings).',
+    effect: 'write',
     inputSchema: {
       type: 'object',
       required: ['section'],
@@ -241,15 +248,16 @@ export function registerActions(actions) {
         bridge.openSettings();
         return { ok: true, opened: 'settings' };
       }
+      const behavior = preferredScrollBehavior();
       if (section === 'top') {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        window.scrollTo({ top: 0, behavior });
         return { ok: true, navigatedTo: '#top' };
       }
       const el = document.getElementById(section);
       if (!el) {
         return { ok: false, reason: `Section '#${section}' is not currently visible on the page.` };
       }
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.scrollIntoView({ behavior, block: 'start' });
       return { ok: true, navigatedTo: `#${section}` };
     },
   });

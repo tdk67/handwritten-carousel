@@ -15,6 +15,9 @@
   --wash-a: hsl(var(--brand-h), 60%, 60%, 0.22);
   --wash-b: hsl(15, 75%, 65%, 0.25);
   --wash-c: hsl(155, 35%, 55%, 0.25);
+
+  --surface-disabled: #e2e8f0;
+  --ink-disabled: #64748b;
 }
 
 @layer base {
@@ -83,8 +86,8 @@
 }
 
 .btn-handwritten:disabled {
-  background: #e2e8f0;
-  color: #94a3b8;
+  background: var(--surface-disabled);
+  color: var(--ink-disabled);
   cursor: not-allowed;
   box-shadow: 1px 1px 0 var(--ink);
   transform: translate(2px, 2px);
@@ -95,9 +98,12 @@
   box-shadow: 2px 3px 0 hsla(var(--brand-h), 30%, 22%, 0.35);
 }
 
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible,
 .btn-handwritten:focus-visible {
   outline: 2px dashed var(--ink);
-  outline-offset: 4px;
+  outline-offset: 3px;
 }
 
 /* Wobbly cards */
@@ -254,8 +260,8 @@
 
 /* Accessible reduced motion support */
 @media (prefers-reduced-motion: reduce) {
-  .bob, .bob2, .bob3, .puff, .crank, .sway {
-    animation: none;
+  .bob, .bob2, .bob3, .puff, .crank, .sway, .animate-spin, .animate-pulse {
+    animation: none !important;
   }
   .reveal {
     opacity: 1;

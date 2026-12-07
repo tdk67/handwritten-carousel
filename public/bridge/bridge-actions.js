@@ -1,10 +1,12 @@
 import {
+  bridgeConfig,
   getCapabilities,
   headlessPlanCarousel,
   headlessGenerateSlideImage,
 } from '../carousel-bridge-store.js';
 
 const EVERY_SITE = ['*'];
+const SLIDE_RANGE = `${bridgeConfig.minSlides}-${bridgeConfig.maxSlides}`;
 
 export function registerActions(actions) {
   actions.register({
@@ -25,10 +27,11 @@ export function registerActions(actions) {
   actions.register({
     name: 'plan_carousel',
     description:
-      'Plan a 7-9 slide educational whiteboard LinkedIn carousel from a post text using the visitor’s locally configured OpenRouter key.',
+      `Plan a ${SLIDE_RANGE} slide educational whiteboard LinkedIn carousel from a post text using the visitor’s locally configured OpenRouter key.`,
     effect: 'write',
     availability: 'bridge',
     callerOrigins: EVERY_SITE,
+    timeoutMs: bridgeConfig.planActionTimeoutMs,
     inputSchema: {
       type: 'object',
       required: ['postText'],
@@ -55,10 +58,11 @@ export function registerActions(actions) {
   actions.register({
     name: 'generate_slide_image',
     description:
-      'Generate a single 3:4 hand-drawn whiteboard slide image from a visualPrompt and optional textLabels using the visitor’s locally configured OpenRouter key.',
+      `Generate a single ${bridgeConfig.imageAspectRatio} hand-drawn whiteboard slide image (with up to ${bridgeConfig.maxQaAttempts} Vision Spelling QA attempts) from a visualPrompt and optional textLabels using the visitor’s locally configured OpenRouter key.`,
     effect: 'write',
     availability: 'bridge',
     callerOrigins: EVERY_SITE,
+    timeoutMs: bridgeConfig.generateSlideActionTimeoutMs,
     inputSchema: {
       type: 'object',
       required: ['visualPrompt'],

@@ -1,10 +1,19 @@
 import React from 'react';
-import { ActionConfirmItem, streamAgentTurn } from '../services/agentService';
+import { appConfig } from '../config';
+import {
+  ActionConfirmItem,
+  CrusePresentation,
+  streamAgentTurn,
+  submitAgentAction,
+} from '../services/agentService';
+import { AgentRichMessage } from './AgentRichMessage';
 
 interface Message {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+  turnId?: string;
+  presentation?: CrusePresentation | null;
 }
 
 interface PendingConfirmation {
@@ -15,7 +24,11 @@ interface PendingConfirmation {
 interface AgentAssistantProps {
   apiKey: string;
   textModel: string;
+  pendingSlideCount: number;
+  isSettingsOpen: boolean;
   onOpenSettings: () => void;
+  streamTurn?: typeof streamAgentTurn;
+  submitAction?: typeof submitAgentAction;
 }
 
 const QUICK_PROMPTS = [
@@ -24,16 +37,43 @@ const QUICK_PROMPTS = [
   'Export carousel to PDF',
 ];
 
+function estimateCostHint(item: ActionConfirmItem, pendingSlideCount: number): string {
+  const maxQa = appConfig.carousel.maxQaAttempts;
+  const { minSlides, maxSlides } = appConfig.carousel;
+  if (item.action === 'plan_carousel') {
+    return `Estimated usage: 1 text/vision LLM completion (${minSlides}–${maxSlides} slides).`;
+  }
+  if (item.action === 'generate_slide') {
+    return `Estimated usage: up to ${maxQa} image + ${maxQa} vision QA calls for 1 slide.`;
+  }
+  if (item.action === 'generate_all_slides') {
+    const count = Math.max(0, pendingSlideCount);
+    const maxCallsPerSlide = `${maxQa} image + ${maxQa} vision QA calls`;
+    return count > 0
+      ? `Estimated usage: up to ${maxCallsPerSlide} per slide × ${count} pending slide${count === 1 ? '' : 's'} (up to ${count * maxQa} image calls max).`
+      : `Estimated usage: up to ${maxCallsPerSlide} per pending slide.`;
+  }
+  return item.effect === 'irreversible'
+    ? 'Estimated usage: consumes OpenRouter API credits.'
+    : 'Estimated usage: workspace or UI action.';
+}
+
 export const AgentAssistant: React.FC<AgentAssistantProps> = ({
   apiKey,
   textModel,
+  pendingSlideCount,
+  isSettingsOpen,
   onOpenSettings,
+  streamTurn = streamAgentTurn,
+  submitAction = submitAgentAction,
 }) => {
   const [isOpen, setIsOpen] = React.useState(false);
   const [input, setInput] = React.useState('');
   const [status, setStatus] = React.useState('');
   const [isBusy, setIsBusy] = React.useState(false);
+  const [liveAnnouncement, setLiveAnnouncement] = React.useState('');
   const [pendingConfirm, setPendingConfirm] = React.useState<PendingConfirmation | null>(null);
+  const [submittedActionIds, setSubmittedActionIds] = React.useState<Record<string, boolean>>({});
   const [messages, setMessages] = React.useState<Message[]>([
     {
       id: 'welcome',
@@ -45,26 +85,62 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
   const listRef = React.useRef<HTMLDivElement>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const launcherRef = React.useRef<HTMLButtonElement>(null);
+  const approveBtnRef = React.useRef<HTMLButtonElement>(null);
+  const pendingConfirmRef = React.useRef<PendingConfirmation | null>(null);
+  pendingConfirmRef.current = pendingConfirm;
+
+  const hadPendingConfirmRef = React.useRef(false);
+
+  const closePanel = React.useCallback(() => {
+    if (pendingConfirmRef.current) {
+      pendingConfirmRef.current.resolve(false);
+      setPendingConfirm(null);
+    }
+    setIsOpen(false);
+    launcherRef.current?.focus();
+  }, []);
 
   React.useEffect(() => {
     if (!isOpen) return;
-    inputRef.current?.focus();
+    if (!pendingConfirmRef.current) {
+      inputRef.current?.focus();
+    }
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (isSettingsOpen) return;
         e.preventDefault();
-        if (pendingConfirm) {
-          pendingConfirm.resolve(false);
+        if (pendingConfirmRef.current) {
+          pendingConfirmRef.current.resolve(false);
           setPendingConfirm(null);
         } else {
-          setIsOpen(false);
-          launcherRef.current?.focus();
+          closePanel();
         }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, pendingConfirm]);
+  }, [isOpen, isSettingsOpen, closePanel]);
+
+  React.useEffect(() => {
+    if (pendingConfirm) {
+      hadPendingConfirmRef.current = true;
+      approveBtnRef.current?.focus();
+    } else if (hadPendingConfirmRef.current) {
+      hadPendingConfirmRef.current = false;
+      if (isOpen) {
+        inputRef.current?.focus();
+      }
+    }
+  }, [pendingConfirm, isOpen]);
+
+  React.useEffect(() => {
+    return () => {
+      if (pendingConfirmRef.current) {
+        pendingConfirmRef.current.resolve(false);
+      }
+    };
+  }, []);
 
   React.useEffect(() => {
     if (listRef.current) {
@@ -89,15 +165,13 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
     if (!trimmed || isBusy) return;
 
     if (!apiKey.trim()) {
+      const replyText = 'Please connect your OpenRouter API key in Settings first so I can run the agent network.';
       setMessages((prev) => [
         ...prev,
         { id: `u-${Date.now()}`, role: 'user', text: trimmed },
-        {
-          id: `a-${Date.now()}`,
-          role: 'assistant',
-          text: 'Please connect your OpenRouter API key in Settings first so I can run the agent network.',
-        },
+        { id: `a-${Date.now() + 1}`, role: 'assistant', text: replyText },
       ]);
+      setLiveAnnouncement(replyText);
       setInput('');
       return;
     }
@@ -110,33 +184,104 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
 
     try {
       let accumulated = '';
-      for await (const chunk of streamAgentTurn(
+      let finalTurnId: string | undefined;
+      let finalPresentation: CrusePresentation | null | undefined;
+
+      for await (const ev of streamTurn(
         trimmed,
         apiKey,
         textModel,
         setStatus,
         requestActionConfirmation
       )) {
-        accumulated += chunk;
+        if (ev.type === 'delta') {
+          accumulated += ev.text;
+          setMessages((prev) =>
+            prev.map((m) => (m.id === assistantId ? { ...m, text: accumulated } : m))
+          );
+        } else if (ev.type === 'completed') {
+          if (ev.text && !accumulated.trim()) {
+            accumulated = ev.text;
+          }
+          finalTurnId = ev.turnId;
+          finalPresentation = ev.presentation ?? null;
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === assistantId
+                ? {
+                    ...m,
+                    text: accumulated,
+                    turnId: finalTurnId,
+                    presentation: finalPresentation,
+                  }
+                : m
+            )
+          );
+        }
+      }
+
+      const finalText = accumulated.trim()
+        ? accumulated
+        : finalPresentation?.components?.length
+          ? ''
+          : 'Done. Check the workspace for updates.';
+
+      if (finalText !== accumulated) {
         setMessages((prev) =>
-          prev.map((m) => (m.id === assistantId ? { ...m, text: accumulated } : m))
+          prev.map((m) => (m.id === assistantId ? { ...m, text: finalText } : m))
         );
       }
-      if (!accumulated.trim()) {
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantId ? { ...m, text: 'Done. Check the workspace for updates.' } : m
-          )
-        );
-      }
+      setLiveAnnouncement(finalText || 'Agent reply complete with interactive widgets.');
     } catch (err: unknown) {
+      const errText = `⚠️ ${err instanceof Error ? err.message : 'Agent request failed.'}`;
       setMessages((prev) =>
-        prev.map((m) =>
-          m.id === assistantId
-            ? { ...m, text: `⚠️ ${err instanceof Error ? err.message : 'Agent request failed.'}` }
-            : m
-        )
+        prev.map((m) => (m.id === assistantId ? { ...m, text: errText } : m))
       );
+      setLiveAnnouncement(errText);
+    } finally {
+      setIsBusy(false);
+      setStatus('');
+    }
+  };
+
+  const handleCruseActionClick = async (turnId: string, componentId: string, label: string) => {
+    if (isBusy) return;
+    setIsBusy(true);
+    const key = `${turnId}:${componentId}`;
+    try {
+      const receipts = await submitAction(
+        turnId,
+        componentId,
+        apiKey,
+        textModel,
+        setStatus,
+        requestActionConfirmation
+      );
+      if (!receipts) {
+        setMessages((prev) => [
+          ...prev,
+          { id: `a-${Date.now()}`, role: 'assistant', text: `Cancelled "${label}".` },
+        ]);
+        setLiveAnnouncement(`Cancelled ${label}.`);
+        return;
+      }
+      setSubmittedActionIds((prev) => ({ ...prev, [key]: true }));
+      const summary = receipts
+        .map((r) => `${r.action.split('#').pop() || r.action}: ${r.status}${r.error ? ` (${r.error})` : ''}`)
+        .join('; ');
+      const receiptText = `Action "${label}" completed (${summary}).`;
+      setMessages((prev) => [
+        ...prev,
+        { id: `a-${Date.now()}`, role: 'assistant', text: receiptText },
+      ]);
+      setLiveAnnouncement(receiptText);
+    } catch (err: unknown) {
+      const errText = `⚠️ ${err instanceof Error ? err.message : 'Action failed.'}`;
+      setMessages((prev) => [
+        ...prev,
+        { id: `a-${Date.now()}`, role: 'assistant', text: errText },
+      ]);
+      setLiveAnnouncement(errText);
     } finally {
       setIsBusy(false);
       setStatus('');
@@ -167,7 +312,7 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
 
           <div className="flex items-center justify-between pb-3 border-b-2 border-dashed border-current">
             <div>
-              <h3 className="text-lg font-extrabold leading-tight">CarouselGen Agent</h3>
+              <h2 className="text-lg font-extrabold leading-tight">CarouselGen Agent</h2>
               <span className="hand text-xs text-[var(--ink-soft)]">
                 Open Agentic Web · {apiKey ? 'OpenRouter Ready' : 'Key Needed'}
               </span>
@@ -184,10 +329,7 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
               )}
               <button
                 type="button"
-                onClick={() => {
-                  setIsOpen(false);
-                  launcherRef.current?.focus();
-                }}
+                onClick={closePanel}
                 className="hand text-lg font-bold px-2 hover:scale-110 transition-transform"
                 aria-label="Close Agent Assistant"
               >
@@ -196,17 +338,35 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
             </div>
           </div>
 
-          <div ref={listRef} aria-live="polite" className="flex-1 overflow-y-auto py-3 space-y-3 min-h-[220px]">
+          <div className="sr-only" aria-live="polite" aria-atomic="true">
+            {liveAnnouncement}
+          </div>
+
+          <div ref={listRef} className="flex-1 overflow-y-auto py-3 space-y-3 min-h-[220px]">
             {messages.map((m) => (
               <div
                 key={m.id}
-                className={`p-2.5 text-sm whitespace-pre-wrap border-2 border-current rounded-[10px_4px_8px_5px/4px_8px_5px_10px] ${
+                className={`p-2.5 text-sm border-2 border-current rounded-[10px_4px_8px_5px/4px_8px_5px_10px] ${
                   m.role === 'user'
-                    ? 'ml-6 bg-[var(--wash-a)] font-semibold'
+                    ? 'ml-6 bg-[var(--wash-a)] font-semibold whitespace-pre-wrap'
                     : 'mr-4 bg-white'
                 }`}
               >
-                {m.text || (isBusy ? '…' : '')}
+                {m.role === 'user' ? (
+                  m.text
+                ) : (
+                  <AgentRichMessage
+                    text={m.text}
+                    turnId={m.turnId}
+                    presentation={m.presentation}
+                    isBusy={isBusy}
+                    submittedActionIds={submittedActionIds}
+                    onActionClick={(turnId, componentId, label) =>
+                      void handleCruseActionClick(turnId, componentId, label)
+                    }
+                    onChoiceSelect={(choiceText) => void sendMessage(choiceText)}
+                  />
+                )}
               </div>
             ))}
 
@@ -221,10 +381,28 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
                   Confirm OpenRouter Action (Uses API Credits)
                 </div>
                 {pendingConfirm.items.map((item, idx) => (
-                  <div key={idx} className="text-xs bg-white/80 p-2 rounded border border-current">
-                    <div className="font-bold">{item.name || 'Action'}</div>
+                  <div key={idx} className="text-xs bg-white/90 p-2 rounded border border-current space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold font-mono">{item.action || 'Action'}</span>
+                      {item.effect && (
+                        <span className="hand text-[11px] uppercase px-1.5 py-0.5 rounded bg-[var(--wash-a)] border border-current">
+                          {item.effect}
+                        </span>
+                      )}
+                    </div>
+                    {item.description && (
+                      <p className="text-[11px] text-[var(--ink-soft)] leading-snug">{item.description}</p>
+                    )}
+                    {item.origin && (
+                      <div className="text-[11px] text-[var(--ink-soft)]">
+                        Origin: <span className="font-mono">{item.origin}</span>
+                      </div>
+                    )}
+                    <div className="text-[11px] font-semibold text-[var(--ink)]">
+                      {estimateCostHint(item, pendingSlideCount)}
+                    </div>
                     {item.arguments && Object.keys(item.arguments).length > 0 && (
-                      <pre className="mt-1 text-[11px] overflow-x-auto whitespace-pre-wrap">
+                      <pre className="mt-1 text-[11px] overflow-x-auto whitespace-pre-wrap bg-[var(--paper)] p-1.5 rounded border border-current/20">
                         {JSON.stringify(item.arguments, null, 2)}
                       </pre>
                     )}
@@ -232,6 +410,7 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
                 ))}
                 <div className="flex gap-2 pt-1">
                   <button
+                    ref={approveBtnRef}
                     type="button"
                     onClick={() => handleConfirmDecision(true)}
                     className="btn-handwritten text-xs py-1 px-3 flex-1"
@@ -273,7 +452,7 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              sendMessage(input);
+              void sendMessage(input);
             }}
             className="flex gap-2 pt-2 border-t-2 border-dashed border-current"
           >
@@ -281,11 +460,12 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
               ref={inputRef}
               type="text"
               aria-label="Ask the CarouselGen Agent"
-              className="input-handwritten flex-1 text-sm py-2 px-3"
+              aria-disabled={isBusy}
+              readOnly={isBusy}
+              className={`input-handwritten flex-1 text-sm py-2 px-3 ${isBusy ? 'opacity-70' : ''}`}
               placeholder="Ask the agent to plan, edit, or sketch…"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              disabled={isBusy}
             />
             <button
               type="submit"

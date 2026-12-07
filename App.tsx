@@ -24,15 +24,24 @@ const App: React.FC = () => {
   const [textModel, setTextModel] = React.useState<string>(appConfig.openRouter.defaultTextModel);
   const [imageModel, setImageModel] = React.useState<string>(appConfig.openRouter.defaultImageModel);
   const [showSettings, setShowSettings] = React.useState<boolean>(false);
+  const [confirmStartOver, setConfirmStartOver] = React.useState<boolean>(false);
 
   const openSettings = React.useCallback(() => setShowSettings(true), []);
   const closeSettings = React.useCallback(() => setShowSettings(false), []);
+
+  const scrollToWorkspace = React.useCallback(() => {
+    const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      ? 'auto'
+      : 'smooth';
+    document.getElementById('workspace')?.scrollIntoView({ behavior });
+  }, []);
 
   const carousel = useCarousel({
     apiKey,
     textModel,
     imageModel,
     onRequireKey: openSettings,
+    onPlanSuccess: scrollToWorkspace,
   });
 
   const { setErrorMessage } = carousel;
@@ -58,6 +67,18 @@ const App: React.FC = () => {
     };
     void loadStoredConfig();
   }, [setErrorMessage]);
+
+  React.useEffect(() => {
+    if (!confirmStartOver) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setConfirmStartOver(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [confirmStartOver]);
 
   useCarouselAgentBridge({
     stateRef: carousel.stateRef,
@@ -108,13 +129,16 @@ const App: React.FC = () => {
 
   const handleStartOverClick = () => {
     if (carousel.generatedCount > 0 || carousel.isGeneratingAny) {
-      const ok = window.confirm('Discard the current storyboard and generated whiteboard drawings?');
-      if (!ok) return;
+      setConfirmStartOver(true);
+      return;
     }
     carousel.startOver();
   };
 
   const { state } = carousel;
+  const pendingSlideCount = state.slides.filter((s) => !s.imageUrl && !s.isGenerating).length;
+  const progressPercent =
+    state.slides.length > 0 ? Math.round((carousel.generatedCount / state.slides.length) * 100) : 0;
 
   return (
     <div id="top" className="min-h-screen pb-20">
@@ -233,6 +257,55 @@ const App: React.FC = () => {
               </div>
             </div>
 
+            {confirmStartOver && (
+              <div
+                role="alertdialog"
+                aria-modal="false"
+                aria-labelledby="start-over-confirm-title"
+                className="card-handwritten bg-[var(--wash-b)] p-4 flex flex-wrap items-center justify-between gap-4"
+              >
+                <div id="start-over-confirm-title" className="text-sm font-bold">
+                  Discard the current storyboard and generated whiteboard drawings?
+                </div>
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    autoFocus
+                    onClick={() => {
+                      setConfirmStartOver(false);
+                      carousel.startOver();
+                    }}
+                    className="btn-handwritten text-xs py-1.5 px-4"
+                  >
+                    Yes, Discard
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmStartOver(false)}
+                    className="btn-handwritten secondary text-xs py-1.5 px-4"
+                  >
+                    Keep Storyboard
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <div
+                role="progressbar"
+                aria-label="Carousel slide generation progress"
+                aria-valuemin={0}
+                aria-valuemax={state.slides.length}
+                aria-valuenow={carousel.generatedCount}
+                className="w-full h-3.5 rounded-full border-2 border-current bg-[var(--paper-card)] overflow-hidden"
+              >
+                <div
+                  className="h-full bg-[var(--paint-c)] transition-all duration-300"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
+            </div>
+
             <div className="flex flex-wrap gap-4 justify-end">
               {carousel.isGeneratingAny && (
                 <button
@@ -257,10 +330,7 @@ const App: React.FC = () => {
                 onClick={() => void carousel.exportPdf()}
                 disabled={carousel.generatedCount === 0}
                 className="btn-handwritten"
-                style={{
-                  background: carousel.generatedCount > 0 ? 'var(--paint-c)' : '#e2e8f0',
-                  opacity: carousel.generatedCount > 0 ? 1 : 0.7,
-                }}
+                style={carousel.generatedCount > 0 ? { background: 'var(--paint-c)' } : undefined}
               >
                 {carousel.generatedCount === state.slides.length
                   ? 'Download Compiled PDF'
@@ -289,6 +359,8 @@ const App: React.FC = () => {
       <AgentAssistant
         apiKey={apiKey}
         textModel={textModel}
+        pendingSlideCount={pendingSlideCount}
+        isSettingsOpen={showSettings}
         onOpenSettings={openSettings}
       />
     </div>

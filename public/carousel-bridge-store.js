@@ -1,18 +1,84 @@
-// Shared browser-local store & headless OpenRouter helpers for CarouselGen
-// Used by both public/site-actions.js (in-page) and public/bridge/bridge-actions.js (cross-origin iframe).
-// Never returns or logs raw API keys.
-
-const DB_NAME = 'CarouselGenStore';
-const STORE_NAME = 'secrets';
+// GENERATED FILE - DO NOT EDIT. Built from services/carouselBridgeStore.ts via npm run build:bridge.
+const appName = "CarouselGen";
+const siteUrl = "https://handwritten-carousel.vercel.app";
+const contactEmail = "hello@tdeak67.com";
+const openRouter = { "baseUrl": "https://openrouter.ai/api/v1", "defaultTextModel": "google/gemini-3.8-flash", "defaultImageModel": "google/gemini-3.1-flash-image-preview", "requestTimeoutMs": 6e4, "imageTimeoutMs": 12e4, "maxRetries": 2, "retryBaseDelayMs": 1e3 };
+const agent = { "runtimeUrl": "/runtime/index.js", "sandboxWorkerUrl": "/runtime/sandbox-worker.js", "maxActionTimeoutMs": 3e5 };
+const carousel = { "minSlides": 7, "maxSlides": 9, "maxQaAttempts": 3, "imageAspectRatio": "3:4", "maxScreenshotBytes": 5242880, "allowedScreenshotMimeTypes": ["image/png", "image/jpeg", "image/webp"], "defaultBranding": { "name": "", "website": "" }, "pdf": { "widthPx": 800, "heightPx": 1066, "defaultFilename": "my-linkedin-carousel.pdf" } };
+const rawConfig = {
+  appName,
+  siteUrl,
+  contactEmail,
+  openRouter,
+  agent,
+  carousel
+};
+function assertNonEmptyString(value, path) {
+  if (typeof value !== "string" || !value.trim()) {
+    throw new Error(`Configuration error: "${path}" must be a non-empty string.`);
+  }
+  return value;
+}
+function assertPositiveNumber(value, path) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    throw new Error(`Configuration error: "${path}" must be a positive number.`);
+  }
+  return value;
+}
+function assertPositiveInteger(value, path) {
+  const num = assertPositiveNumber(value, path);
+  if (!Number.isInteger(num)) {
+    throw new Error(`Configuration error: "${path}" must be a positive integer.`);
+  }
+  return num;
+}
+function validateConfig(cfg) {
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s;
+  assertNonEmptyString(cfg.appName, "appName");
+  assertNonEmptyString(cfg.siteUrl, "siteUrl");
+  assertNonEmptyString(cfg.contactEmail, "contactEmail");
+  assertNonEmptyString((_a = cfg.openRouter) == null ? void 0 : _a.baseUrl, "openRouter.baseUrl");
+  assertNonEmptyString((_b = cfg.openRouter) == null ? void 0 : _b.defaultTextModel, "openRouter.defaultTextModel");
+  assertNonEmptyString((_c = cfg.openRouter) == null ? void 0 : _c.defaultImageModel, "openRouter.defaultImageModel");
+  assertPositiveNumber((_d = cfg.openRouter) == null ? void 0 : _d.requestTimeoutMs, "openRouter.requestTimeoutMs");
+  assertPositiveNumber((_e = cfg.openRouter) == null ? void 0 : _e.imageTimeoutMs, "openRouter.imageTimeoutMs");
+  assertNonEmptyString((_f = cfg.agent) == null ? void 0 : _f.runtimeUrl, "agent.runtimeUrl");
+  assertNonEmptyString((_g = cfg.agent) == null ? void 0 : _g.sandboxWorkerUrl, "agent.sandboxWorkerUrl");
+  const maxActionTimeout = assertPositiveInteger((_h = cfg.agent) == null ? void 0 : _h.maxActionTimeoutMs, "agent.maxActionTimeoutMs");
+  if (maxActionTimeout < 100 || maxActionTimeout > 3e5) {
+    throw new Error('Configuration error: "agent.maxActionTimeoutMs" must be between 100 and 300000.');
+  }
+  const minSlides = assertPositiveInteger((_i = cfg.carousel) == null ? void 0 : _i.minSlides, "carousel.minSlides");
+  const maxSlides = assertPositiveInteger((_j = cfg.carousel) == null ? void 0 : _j.maxSlides, "carousel.maxSlides");
+  if (maxSlides < minSlides) {
+    throw new Error('Configuration error: "carousel.maxSlides" must be >= "carousel.minSlides".');
+  }
+  assertPositiveInteger((_k = cfg.carousel) == null ? void 0 : _k.maxQaAttempts, "carousel.maxQaAttempts");
+  assertNonEmptyString((_l = cfg.carousel) == null ? void 0 : _l.imageAspectRatio, "carousel.imageAspectRatio");
+  assertPositiveInteger((_m = cfg.carousel) == null ? void 0 : _m.maxScreenshotBytes, "carousel.maxScreenshotBytes");
+  assertPositiveNumber((_o = (_n = cfg.carousel) == null ? void 0 : _n.pdf) == null ? void 0 : _o.widthPx, "carousel.pdf.widthPx");
+  assertPositiveNumber((_q = (_p = cfg.carousel) == null ? void 0 : _p.pdf) == null ? void 0 : _q.heightPx, "carousel.pdf.heightPx");
+  assertNonEmptyString((_s = (_r = cfg.carousel) == null ? void 0 : _r.pdf) == null ? void 0 : _s.defaultFilename, "carousel.pdf.defaultFilename");
+  return cfg;
+}
+const appConfig = validateConfig(rawConfig);
+const DB_NAME = "CarouselGenStore";
+const STORE_NAME = "secrets";
 const DB_VERSION = 1;
-const DEFAULT_TEXT_MODEL = 'google/gemini-2.5-flash';
-const DEFAULT_IMAGE_MODEL = 'google/gemini-3.1-flash-image-preview';
-const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
-
-function openSecretsDB() {
-  return new Promise((resolve, reject) => {
-    if (typeof indexedDB === 'undefined') {
-      reject(new Error('IndexedDB is not available in this environment.'));
+const KEYS = {
+  apiKey: "openrouter_api_key",
+  textModel: "text_model",
+  imageModel: "image_model"
+};
+let dbPromise = null;
+function getDB() {
+  if (dbPromise) {
+    return dbPromise;
+  }
+  dbPromise = new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined") {
+      dbPromise = null;
+      reject(new Error("IndexedDB is unavailable in this browser context."));
       return;
     }
     const request = indexedDB.open(DB_NAME, DB_VERSION);
@@ -22,216 +88,577 @@ function openSecretsDB() {
         db.createObjectStore(STORE_NAME);
       }
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onclose = () => {
+        dbPromise = null;
+      };
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      resolve(db);
+    };
+    request.onerror = () => {
+      dbPromise = null;
+      reject(request.error ?? new Error("Failed to open IndexedDB."));
+    };
+  });
+  return dbPromise;
+}
+async function getSecret(key) {
+  const db = await getDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readonly");
+    const store = tx.objectStore(STORE_NAME);
+    const req = store.get(key);
+    req.onsuccess = () => resolve(typeof req.result === "string" ? req.result : void 0);
+    req.onerror = () => reject(req.error ?? new Error(`Failed to read "${key}" from IndexedDB.`));
   });
 }
-
-async function readSecretKey(keyName, fallback = '') {
-  try {
-    const db = await openSecretsDB();
-    return await new Promise((resolve) => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      const store = tx.objectStore(STORE_NAME);
-      const req = store.get(keyName);
-      req.onsuccess = () => resolve(typeof req.result === 'string' ? req.result : fallback);
-      req.onerror = () => resolve(fallback);
-    });
-  } catch {
-    return fallback;
-  }
+async function getStoredApiKey() {
+  return await getSecret(KEYS.apiKey) ?? "";
 }
-
-export async function getReadinessStatus() {
-  const [apiKey, textModel, imageModel] = await Promise.all([
-    readSecretKey('openrouter_api_key', ''),
-    readSecretKey('text_model', DEFAULT_TEXT_MODEL),
-    readSecretKey('image_model', DEFAULT_IMAGE_MODEL),
-  ]);
-
+async function getStoredTextModel() {
+  return await getSecret(KEYS.textModel) || appConfig.openRouter.defaultTextModel;
+}
+async function getStoredImageModel() {
+  return await getSecret(KEYS.imageModel) || appConfig.openRouter.defaultImageModel;
+}
+function extractJSON(text) {
+  let cleanText = text.trim();
+  if (cleanText.includes("```")) {
+    const firstMatch = cleanText.match(/```(?:json)?/);
+    if (firstMatch && firstMatch.index !== void 0) {
+      const startIndex = firstMatch.index + firstMatch[0].length;
+      const endIndex = cleanText.lastIndexOf("```");
+      if (endIndex > startIndex) {
+        cleanText = cleanText.substring(startIndex, endIndex).trim();
+      }
+    }
+  }
+  return JSON.parse(cleanText);
+}
+function validateCarouselPlan(raw) {
+  const candidate = Array.isArray(raw) ? raw : raw && typeof raw === "object" && Array.isArray(raw.slides) ? raw.slides : null;
+  if (!candidate) {
+    throw new Error('Planner response must be a JSON object containing a "slides" array.');
+  }
+  const { minSlides, maxSlides } = appConfig.carousel;
+  if (candidate.length < minSlides || candidate.length > maxSlides) {
+    throw new Error(
+      `Planner returned ${candidate.length} slides; expected between ${minSlides} and ${maxSlides}.`
+    );
+  }
+  return candidate.map((item, idx) => {
+    if (!item || typeof item !== "object") {
+      throw new Error(`Slide ${idx + 1} is not a valid object.`);
+    }
+    const obj = item;
+    const title = typeof obj.title === "string" ? obj.title.trim() : "";
+    const content = typeof obj.content === "string" ? obj.content.trim() : "";
+    const visualPrompt = typeof obj.visualPrompt === "string" ? obj.visualPrompt.trim() : "";
+    const textLabels = Array.isArray(obj.textLabels) ? obj.textLabels.filter((l) => typeof l === "string" && l.trim().length > 0).map((l) => l.trim()) : [];
+    if (!title || !visualPrompt) {
+      throw new Error(`Slide ${idx + 1} is missing required "title" or "visualPrompt".`);
+    }
+    const id = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `slide-${Date.now()}-${idx}`;
+    return {
+      id,
+      title,
+      content: content || title,
+      visualPrompt,
+      textLabels
+    };
+  });
+}
+function combineSignals(timeoutMs, externalSignal) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error("Request timed out.")), timeoutMs);
+  const onExternalAbort = () => {
+    controller.abort((externalSignal == null ? void 0 : externalSignal.reason) ?? new Error("Request cancelled."));
+  };
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      onExternalAbort();
+    } else {
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
   return {
-    hasApiKey: Boolean(apiKey && apiKey.trim()),
-    textModel: textModel || DEFAULT_TEXT_MODEL,
-    imageModel: imageModel || DEFAULT_IMAGE_MODEL,
+    signal: controller.signal,
+    cleanup: () => {
+      clearTimeout(timer);
+      externalSignal == null ? void 0 : externalSignal.removeEventListener("abort", onExternalAbort);
+    }
   };
 }
+function sleep(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal == null ? void 0 : signal.aborted) {
+      reject(signal.reason ?? new Error("Request cancelled."));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal == null ? void 0 : signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject((signal == null ? void 0 : signal.reason) ?? new Error("Request cancelled."));
+    };
+    signal == null ? void 0 : signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+async function fetchWithTimeoutAndRetry(url, init, externalSignal, options) {
+  var _a, _b;
+  const { requestTimeoutMs, maxRetries, retryBaseDelayMs } = appConfig.openRouter;
+  const timeoutMs = (options == null ? void 0 : options.timeoutMs) ?? requestTimeoutMs;
+  const retryOnTimeout = (options == null ? void 0 : options.retryOnTimeout) ?? true;
+  const retryOnServerError = (options == null ? void 0 : options.retryOnServerError) ?? true;
+  const retryOnNetworkError = (options == null ? void 0 : options.retryOnNetworkError) ?? true;
+  let lastError;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const { signal, cleanup } = combineSignals(timeoutMs, externalSignal);
+    try {
+      const response = await fetch(url, { ...init, signal });
+      cleanup();
+      const retryable = response.status === 429 || retryOnServerError && response.status >= 500;
+      if (!retryable || attempt === maxRetries) {
+        return response;
+      }
+      await ((_b = (_a = response.body) == null ? void 0 : _a.cancel) == null ? void 0 : _b.call(_a).catch(() => void 0));
+      await sleep(retryBaseDelayMs * Math.pow(2, attempt), externalSignal);
+    } catch (err) {
+      cleanup();
+      lastError = err;
+      const isTimeoutOrAbort = signal.aborted;
+      if ((externalSignal == null ? void 0 : externalSignal.aborted) || !retryOnTimeout && isTimeoutOrAbort || !retryOnNetworkError && !isTimeoutOrAbort || attempt === maxRetries) {
+        throw err;
+      }
+      await sleep(retryBaseDelayMs * Math.pow(2, attempt), externalSignal);
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("Network request failed.");
+}
+function openRouterHeaders(apiKey) {
+  var _a;
+  const referer = typeof window !== "undefined" && ((_a = window.location) == null ? void 0 : _a.origin) ? window.location.origin : appConfig.siteUrl;
+  return {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${apiKey}`,
+    "HTTP-Referer": referer,
+    "X-Title": appConfig.appName
+  };
+}
+async function planCarousel(postText, screenshots, branding, apiKey, textModel, signal) {
+  var _a, _b, _c;
+  if (!apiKey.trim()) {
+    throw new Error("OpenRouter API key is missing. Set it in Settings first.");
+  }
+  if (!textModel.trim()) {
+    throw new Error("Text model is not configured in Settings.");
+  }
+  const { minSlides, maxSlides } = appConfig.carousel;
+  const systemInstruction = `
+You are an expert LinkedIn content strategist.
+Analyze the provided post text and screenshots to create a ${minSlides} to ${maxSlides} slide LinkedIn carousel.
+The goal is to turn complex topics into simple, educational whiteboard diagrams.
+Each slide needs:
+1. "title": A short internal title.
+2. "content": The main text content that should appear on the slide.
+3. "visualPrompt": A specific content and diagram description for the whiteboard. It MUST list ALL exact text labels to be drawn on the board and MUST NOT mention general whiteboard style, marker colors, camera angle, or branding initials/websites.
+4. "textLabels": An array of exact short text labels to be written on the whiteboard (excluding initials/websites).
 
-export function getLiveBridge() {
-  if (typeof window !== 'undefined' && window.__CAROUSEL_AGENT_BRIDGE__) {
+Incorporate the content of the LinkedIn post and any key details from attached screenshots.
+
+Return ONLY a valid JSON object matching this exact shape:
+{
+  "slides": [
+    {
+      "title": "string",
+      "content": "string",
+      "visualPrompt": "string",
+      "textLabels": ["string"]
+    }
+  ]
+}
+`.trim();
+  const contentParts = [
+    {
+      type: "text",
+      text: `LinkedIn Post${branding.name ? ` (Author: ${branding.name})` : ""}: ${postText}
+Create ${minSlides}-${maxSlides} educational slides based on this.`
+    }
+  ];
+  for (const s of screenshots) {
+    contentParts.push({
+      type: "image_url",
+      image_url: { url: s }
+    });
+  }
+  const response = await fetchWithTimeoutAndRetry(
+    `${appConfig.openRouter.baseUrl}/chat/completions`,
+    {
+      method: "POST",
+      headers: openRouterHeaders(apiKey),
+      body: JSON.stringify({
+        model: textModel,
+        messages: [
+          { role: "system", content: systemInstruction },
+          { role: "user", content: contentParts }
+        ],
+        response_format: { type: "json_object" }
+      })
+    },
+    signal
+  );
+  if (!response.ok) {
+    const errText = await response.text();
+    throw new Error(`OpenRouter planning failed (${response.status}): ${errText.slice(0, 240)}`);
+  }
+  const data = await response.json();
+  const content = (_c = (_b = (_a = data == null ? void 0 : data.choices) == null ? void 0 : _a[0]) == null ? void 0 : _b.message) == null ? void 0 : _c.content;
+  if (!content) {
+    throw new Error("Empty response content from OpenRouter text model.");
+  }
+  const parsed = extractJSON(content);
+  return validateCarouselPlan(parsed);
+}
+function buildWhiteboardPrompt(visualPrompt, branding, feedback) {
+  const brandLine = branding.name || branding.website ? `- In the bottom right corner of the whiteboard surface, neatly handwrite: "${[branding.name, branding.website].filter(Boolean).join(" · ")}".` : "- Leave the bottom right corner clean.";
+  return `A direct, flat, perfectly front-on straight camera view of a clean, white whiteboard.
+The whiteboard fills the entire frame. No tilt, no perspective angles, no background office, no whiteboard stand, no markers on tray. Just the flat 2D surface of the board itself.
+
+On the whiteboard is a neat, hand-drawn diagram and clear, readable handwritten text detailing the following content:
+${visualPrompt}
+
+${feedback ? `Correction instructions from previous attempt: ${feedback}
+` : ""}Style guidelines:
+- Everything is hand-drawn neatly using professional black, blue, and red dry-erase markers.
+- Colorful light yellow or pink highlighter highlights are used for key terms/boxes.
+- Simple, clean line-art icons and arrows showing flows.
+${brandLine}
+- Highly polished, educational whiteboard aesthetic.`;
+}
+function extractImageDataUrl(item) {
+  if (typeof item.url === "string" && item.url.trim()) {
+    return item.url;
+  }
+  if (typeof item.b64_json === "string" && item.b64_json.trim()) {
+    const mediaType = typeof item.media_type === "string" && item.media_type.startsWith("image/") ? item.media_type : "image/png";
+    return `data:${mediaType};base64,${item.b64_json}`;
+  }
+  return "";
+}
+async function runSpellingQaCheck(imageUrl, textLabels, apiKey, textModel, signal) {
+  var _a, _b, _c;
+  try {
+    const qaResponse = await fetchWithTimeoutAndRetry(
+      `${appConfig.openRouter.baseUrl}/chat/completions`,
+      {
+        method: "POST",
+        headers: openRouterHeaders(apiKey),
+        body: JSON.stringify({
+          model: textModel,
+          messages: [
+            {
+              role: "user",
+              content: [
+                { type: "image_url", image_url: { url: imageUrl } },
+                {
+                  type: "text",
+                  text: `You are a Quality Assurance assistant checking a hand-drawn whiteboard image for spelling mistakes, typos, scrambled text, or gibberish words.
+The image is supposed to contain these exact text labels:
+${textLabels.map((l) => `- "${l}"`).join("\n")}
+
+Determine if there are any spelling mistakes, typos, scrambled letters, or illegible words on the board.
+If even one letter of the target labels is wrong or illegible, mark "hasErrors" as true.
+
+Return ONLY a raw JSON object:
+{
+  "hasErrors": boolean,
+  "feedback": "Detailed description of errors found, or empty string if none"
+}`
+                }
+              ]
+            }
+          ],
+          response_format: { type: "json_object" }
+        })
+      },
+      signal
+    );
+    if (!qaResponse.ok) {
+      return { ok: false, error: `QA check HTTP ${qaResponse.status}` };
+    }
+    const qaData = await qaResponse.json();
+    const qaContent = (_c = (_b = (_a = qaData == null ? void 0 : qaData.choices) == null ? void 0 : _a[0]) == null ? void 0 : _b.message) == null ? void 0 : _c.content;
+    if (!qaContent) {
+      return { ok: false, error: "QA check returned empty content." };
+    }
+    const parsed = extractJSON(qaContent);
+    return {
+      ok: true,
+      hasErrors: Boolean(parsed == null ? void 0 : parsed.hasErrors),
+      feedback: typeof (parsed == null ? void 0 : parsed.feedback) === "string" ? parsed.feedback : ""
+    };
+  } catch (err) {
+    if (signal == null ? void 0 : signal.aborted) throw err;
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "QA check failed unexpectedly."
+    };
+  }
+}
+async function generateSlideImage(visualPrompt, branding, textLabels, apiKey, textModel, imageModel, signal) {
+  var _a;
+  if (!apiKey.trim()) {
+    throw new Error("OpenRouter API key is missing. Set it in Settings first.");
+  }
+  if (!imageModel.trim()) {
+    throw new Error("Image model is not configured in Settings.");
+  }
+  const maxAttempts = appConfig.carousel.maxQaAttempts;
+  let lastImageUrl = "";
+  let lastFeedback = "";
+  let qaStatus = "skipped";
+  let qaFeedback;
+  let attemptsUsed = 0;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    attemptsUsed = attempt;
+    const fullPrompt = buildWhiteboardPrompt(visualPrompt, branding, lastFeedback);
+    const imgResponse = await fetchWithTimeoutAndRetry(
+      `${appConfig.openRouter.baseUrl}/images`,
+      {
+        method: "POST",
+        headers: openRouterHeaders(apiKey),
+        body: JSON.stringify({
+          model: imageModel,
+          prompt: fullPrompt,
+          aspect_ratio: appConfig.carousel.imageAspectRatio
+        })
+      },
+      signal,
+      {
+        timeoutMs: appConfig.openRouter.imageTimeoutMs,
+        retryOnTimeout: false,
+        retryOnServerError: false,
+        retryOnNetworkError: false
+      }
+    );
+    if (!imgResponse.ok) {
+      const errText = await imgResponse.text();
+      throw new Error(`OpenRouter image generation failed (${imgResponse.status}): ${errText.slice(0, 240)}`);
+    }
+    const imgData = await imgResponse.json();
+    if (imgData == null ? void 0 : imgData.error) {
+      throw new Error(imgData.error.message || "OpenRouter Image API error.");
+    }
+    const item = (_a = imgData == null ? void 0 : imgData.data) == null ? void 0 : _a[0];
+    if (!item || typeof item !== "object") {
+      throw new Error("No image was returned in the OpenRouter response.");
+    }
+    const imageUrl = extractImageDataUrl(item);
+    if (!imageUrl) {
+      throw new Error("No image URL or base64 data found in the OpenRouter response.");
+    }
+    lastImageUrl = imageUrl;
+    if (!textLabels || textLabels.length === 0) {
+      qaStatus = "skipped";
+      qaFeedback = "No text labels provided for spelling QA.";
+      break;
+    }
+    const qa = await runSpellingQaCheck(imageUrl, textLabels, apiKey, textModel, signal);
+    if (qa.ok === false) {
+      qaStatus = "skipped";
+      qaFeedback = qa.error;
+      break;
+    }
+    if (!qa.hasErrors) {
+      qaStatus = "passed";
+      qaFeedback = void 0;
+      break;
+    }
+    qaStatus = "failed";
+    qaFeedback = qa.feedback || "Detected spelling or legibility issues.";
+    lastFeedback = `In your previous attempt, the whiteboard had spelling/text errors: ${qaFeedback}. Please spell these words EXACTLY and clearly: ${textLabels.join(", ")}.`;
+  }
+  return {
+    imageUrl: lastImageUrl,
+    qaStatus,
+    qaFeedback,
+    attemptsUsed
+  };
+}
+const clampActionTimeout = (ms) => Math.max(100, Math.min(appConfig.agent.maxActionTimeoutMs, ms));
+const bridgeConfig = Object.freeze({
+  minSlides: appConfig.carousel.minSlides,
+  maxSlides: appConfig.carousel.maxSlides,
+  maxQaAttempts: appConfig.carousel.maxQaAttempts,
+  imageAspectRatio: appConfig.carousel.imageAspectRatio,
+  pdfDefaultFilename: appConfig.carousel.pdf.defaultFilename,
+  planActionTimeoutMs: clampActionTimeout(
+    appConfig.openRouter.requestTimeoutMs * (appConfig.openRouter.maxRetries + 1)
+  ),
+  generateSlideActionTimeoutMs: clampActionTimeout(
+    appConfig.carousel.maxQaAttempts * (appConfig.openRouter.imageTimeoutMs + appConfig.openRouter.requestTimeoutMs * (appConfig.openRouter.maxRetries + 1))
+  )
+});
+async function getReadinessStatus() {
+  try {
+    const [apiKey, textModel, imageModel] = await Promise.all([
+      getStoredApiKey(),
+      getStoredTextModel(),
+      getStoredImageModel()
+    ]);
+    return {
+      hasApiKey: Boolean(apiKey && apiKey.trim()),
+      textModel,
+      imageModel
+    };
+  } catch (err) {
+    return {
+      hasApiKey: false,
+      textModel: appConfig.openRouter.defaultTextModel,
+      imageModel: appConfig.openRouter.defaultImageModel,
+      storageError: err instanceof Error ? `Failed to read saved settings from IndexedDB: ${err.message}` : "Failed to read saved settings from IndexedDB."
+    };
+  }
+}
+function getLiveBridge() {
+  if (typeof window !== "undefined" && window.__CAROUSEL_AGENT_BRIDGE__) {
     return window.__CAROUSEL_AGENT_BRIDGE__;
   }
   return null;
 }
-
-export async function getCapabilities() {
+async function getCapabilities() {
+  const { minSlides, maxSlides, maxQaAttempts, imageAspectRatio } = appConfig.carousel;
   return {
     ok: true,
-    app: 'CarouselGen (Handwritten Carousel Genius)',
-    description:
-      'Transforms LinkedIn posts or ideas into 7-9 slide hand-drawn whiteboard carousels, runs Vision Spelling QA, and exports 3:4 PDFs.',
-    authModel: 'BYOK (OpenRouter key stored locally by the visitor in browser IndexedDB on this origin).',
+    app: `${appConfig.appName} (Handwritten Carousel Genius)`,
+    description: `Transforms LinkedIn posts or ideas into ${minSlides}-${maxSlides} slide hand-drawn whiteboard carousels, runs Vision Spelling QA (up to ${maxQaAttempts} attempts), and exports ${imageAspectRatio} PDFs.`,
+    authModel: "BYOK (OpenRouter key stored locally by the visitor in browser IndexedDB on this origin).",
     capabilities: [
-      'plan_carousel: Generate a 7-9 slide storyboard with visualPrompt and textLabels from postText + branding.',
-      'generate_slide_image: Render a single 3:4 hand-drawn whiteboard slide image via OpenRouter /images.',
-      'In-page UI actions: set_carousel_inputs, update_slide_prompt, generate_all_slides, cancel_generation, export_pdf, navigate_to_section.',
+      `plan_carousel: Generate a ${minSlides}-${maxSlides} slide storyboard with visualPrompt and textLabels from postText + branding.`,
+      `generate_slide_image: Render a single ${imageAspectRatio} hand-drawn whiteboard slide image via OpenRouter /images with Vision Spelling QA.`,
+      "In-page UI actions: set_carousel_inputs, update_slide_prompt, generate_all_slides, cancel_generation, export_pdf, navigate_to_section."
     ],
-    setupUrl: typeof location !== 'undefined' ? location.origin : 'https://handwritten-carousel.vercel.app',
+    setupUrl: typeof location !== "undefined" ? location.origin : appConfig.siteUrl
   };
 }
-
-function extractJSON(text) {
-  let clean = String(text || '').trim();
-  if (clean.includes('```')) {
-    const first = clean.match(/```(?:json)?/);
-    if (first && first.index !== undefined) {
-      const start = first.index + first[0].length;
-      const end = clean.lastIndexOf('```');
-      if (end > start) {
-        clean = clean.slice(start, end).trim();
-      }
-    }
-  }
-  return JSON.parse(clean);
-}
-
-export async function headlessPlanCarousel({ postText, branding }) {
-  const apiKey = await readSecretKey('openrouter_api_key', '');
-  if (!apiKey || !apiKey.trim()) {
+async function headlessPlanCarousel({
+  postText,
+  branding
+}) {
+  let apiKey;
+  let textModel;
+  try {
+    [apiKey, textModel] = await Promise.all([getStoredApiKey(), getStoredTextModel()]);
+  } catch (err) {
     return {
       ok: false,
-      reason: 'OpenRouter API key is not configured on this origin. Open CarouselGen and connect your OpenRouter key first.',
+      reason: err instanceof Error ? `Failed to read OpenRouter settings from IndexedDB: ${err.message}` : "Failed to read OpenRouter settings from IndexedDB."
     };
   }
-  const textModel = await readSecretKey('text_model', DEFAULT_TEXT_MODEL);
-  const safeBranding = {
-    name: branding?.name || '',
-    website: branding?.website || '',
-  };
-
-  const systemInstruction = [
-    'You are an expert LinkedIn content strategist.',
-    'Analyze the provided post text to create a 7 to 9 slide LinkedIn carousel turning complex topics into simple, educational whiteboard diagrams.',
-    'Each slide needs: title, content, visualPrompt (specific diagram/layout/labels only, no general whiteboard style or branding), and textLabels (short exact strings to draw).',
-    'Return ONLY a valid JSON object matching: { "slides": Array<{ title: string, content: string, visualPrompt: string, textLabels: string[] }> }.',
-  ].join(' ');
-
-  const response = await fetch(`${OPENROUTER_BASE_URL}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-      'HTTP-Referer': typeof location !== 'undefined' ? location.origin : 'https://handwritten-carousel.vercel.app',
-      'X-Title': 'CarouselGen',
-    },
-    body: JSON.stringify({
-      model: textModel,
-      messages: [
-        { role: 'system', content: systemInstruction },
-        { role: 'user', content: `LinkedIn Post: ${postText}. Create 7-9 educational slides based on this.` },
-      ],
-      response_format: { type: 'json_object' },
-    }),
-  });
-
-  if (!response.ok) {
-    const errText = await response.text();
-    return { ok: false, reason: `OpenRouter planning failed (${response.status}): ${errText.slice(0, 240)}` };
-  }
-
-  const data = await response.json();
-  const content = data?.choices?.[0]?.message?.content;
-  if (!content) {
-    return { ok: false, reason: 'Empty response from OpenRouter text model.' };
-  }
-
-  const parsed = extractJSON(content);
-  const rawSlides = Array.isArray(parsed) ? parsed : parsed?.slides;
-  if (!Array.isArray(rawSlides)) {
-    return { ok: false, reason: 'Unexpected JSON format returned by planner.' };
-  }
-
-  const slides = rawSlides.map((s, idx) => ({
-    id: typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `slide-${idx + 1}`,
-    title: String(s?.title || `Slide ${idx + 1}`),
-    content: String(s?.content || ''),
-    visualPrompt: String(s?.visualPrompt || ''),
-    textLabels: Array.isArray(s?.textLabels) ? s.textLabels.filter((l) => typeof l === 'string') : [],
-  }));
-
-  return {
-    ok: true,
-    branding: safeBranding,
-    slideCount: slides.length,
-    slides,
-  };
-}
-
-export async function headlessGenerateSlideImage({ visualPrompt, textLabels = [], branding }) {
-  const apiKey = await readSecretKey('openrouter_api_key', '');
-  if (!apiKey || !apiKey.trim()) {
+  if (!apiKey.trim()) {
     return {
       ok: false,
-      reason: 'OpenRouter API key is not configured on this origin. Open CarouselGen and connect your OpenRouter key first.',
+      reason: `OpenRouter API key is not configured on this origin. Open ${appConfig.appName} and connect your OpenRouter key first.`
     };
   }
-  const imageModel = await readSecretKey('image_model', DEFAULT_IMAGE_MODEL);
+  const trimmedPost = typeof postText === "string" ? postText.trim() : "";
+  if (!trimmedPost) {
+    return {
+      ok: false,
+      reason: "Post text is empty. Provide LinkedIn post text to plan a carousel."
+    };
+  }
   const safeBranding = {
-    name: branding?.name || '',
-    website: branding?.website || '',
+    name: typeof (branding == null ? void 0 : branding.name) === "string" ? branding.name : appConfig.carousel.defaultBranding.name,
+    website: typeof (branding == null ? void 0 : branding.website) === "string" ? branding.website : appConfig.carousel.defaultBranding.website
   };
-
-  const labelsNote = Array.isArray(textLabels) && textLabels.length > 0
-    ? ` Include these exact text labels clearly: ${textLabels.join(', ')}.`
-    : '';
-  const brandNote = safeBranding.name || safeBranding.website
-    ? ` Small handwritten attribution in bottom corner: "${[safeBranding.name, safeBranding.website].filter(Boolean).join(' · ')}".`
-    : '';
-
-  const prompt = [
-    'Clean white dry-erase whiteboard diagram drawn with hand-drawn black, blue, and red markers plus soft highlighter accents, 3:4 portrait layout.',
-    visualPrompt,
-    labelsNote,
-    brandNote,
-  ].join(' ');
-
-  const response = await fetch(`${OPENROUTER_BASE_URL}/images`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-      'HTTP-Referer': typeof location !== 'undefined' ? location.origin : 'https://handwritten-carousel.vercel.app',
-      'X-Title': 'CarouselGen',
-    },
-    body: JSON.stringify({
-      model: imageModel,
-      prompt,
-      aspect_ratio: '3:4',
-    }),
-  });
-
-  if (!response.ok) {
-    const errText = await response.text();
-    return { ok: false, reason: `OpenRouter image generation failed (${response.status}): ${errText.slice(0, 240)}` };
+  try {
+    const slides = await planCarousel(trimmedPost, [], safeBranding, apiKey, textModel);
+    return {
+      ok: true,
+      branding: safeBranding,
+      slideCount: slides.length,
+      slides
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      reason: err instanceof Error ? err.message : "OpenRouter planning failed."
+    };
   }
-
-  const data = await response.json();
-  const item = data?.data?.[0];
-  let imageUrl = null;
-  if (item?.url) {
-    imageUrl = item.url;
-  } else if (item?.b64_json) {
-    const mediaType = typeof item.media_type === 'string' && item.media_type.startsWith('image/')
-      ? item.media_type
-      : 'image/png';
-    imageUrl = `data:${mediaType};base64,${item.b64_json}`;
-  }
-
-  if (!imageUrl) {
-    return { ok: false, reason: 'No image returned by OpenRouter image model.' };
-  }
-
-  return {
-    ok: true,
-    imageUrl,
-  };
 }
+async function headlessGenerateSlideImage({
+  visualPrompt,
+  textLabels = [],
+  branding
+}) {
+  let apiKey;
+  let textModel;
+  let imageModel;
+  try {
+    [apiKey, textModel, imageModel] = await Promise.all([
+      getStoredApiKey(),
+      getStoredTextModel(),
+      getStoredImageModel()
+    ]);
+  } catch (err) {
+    return {
+      ok: false,
+      reason: err instanceof Error ? `Failed to read OpenRouter settings from IndexedDB: ${err.message}` : "Failed to read OpenRouter settings from IndexedDB."
+    };
+  }
+  if (!apiKey.trim()) {
+    return {
+      ok: false,
+      reason: `OpenRouter API key is not configured on this origin. Open ${appConfig.appName} and connect your OpenRouter key first.`
+    };
+  }
+  const trimmedPrompt = typeof visualPrompt === "string" ? visualPrompt.trim() : "";
+  if (!trimmedPrompt) {
+    return {
+      ok: false,
+      reason: "visualPrompt is required to generate a slide image."
+    };
+  }
+  const safeBranding = {
+    name: typeof (branding == null ? void 0 : branding.name) === "string" ? branding.name : appConfig.carousel.defaultBranding.name,
+    website: typeof (branding == null ? void 0 : branding.website) === "string" ? branding.website : appConfig.carousel.defaultBranding.website
+  };
+  const safeLabels = Array.isArray(textLabels) ? textLabels.filter((l) => typeof l === "string" && l.trim().length > 0) : [];
+  try {
+    const result = await generateSlideImage(
+      trimmedPrompt,
+      safeBranding,
+      safeLabels,
+      apiKey,
+      textModel,
+      imageModel
+    );
+    return {
+      ok: true,
+      imageUrl: result.imageUrl,
+      qaStatus: result.qaStatus,
+      qaFeedback: result.qaFeedback,
+      attemptsUsed: result.attemptsUsed
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      reason: err instanceof Error ? err.message : "OpenRouter image generation failed."
+    };
+  }
+}
+export {
+  bridgeConfig,
+  getCapabilities,
+  getLiveBridge,
+  getReadinessStatus,
+  headlessGenerateSlideImage,
+  headlessPlanCarousel
+};

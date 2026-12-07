@@ -1,6 +1,6 @@
 # Product Requirements Document (PRD) — LinkedIn Carousel Generator (CarouselGen)
 
-> **Note (Historical Baseline):** This document captures the original v1 product specification. For the current architecture, bundled Tailwind/jsPDF stack, OpenRouter `/images` + `/images/models` integration, 3-attempt Vision QA (`qaStatus`), `config.json`, and Open Agentic Web (Profile 0.3) endpoints, see [README.md](./README.md).
+> **Note (Historical Baseline):** This document captures the original v1 product specification. For the current shipped specification and traceability matrix, see [docs/requirements.md](./docs/requirements.md) and [README.md](./README.md).
 
 ---
 

@@ -6,7 +6,10 @@
 - **BYOK Only**: Requires the visitor's own OpenRouter API key stored locally in their browser's IndexedDB (`CarouselGenStore`). Never sent to static hosting.
 - **In-Page Actions**: `site-actions.js` controls the live React workspace inside the user's open tab.
 - **Cross-Origin Bridge**: `bridge/action-bridge.html` exposes read-only `get_capabilities` and consent-gated write actions (`plan_carousel`, `generate_slide_image`) that require explicit user confirmation in a top-level window.
-- **Durations & Cost**: `plan_carousel` calls one vision/text completion; `generate_slide` runs up to 3 image + QA pairs (several seconds per slide); `generate_all_slides` runs in the background so agents can poll `get_app_state`.
+- **Durations & Cost**:
+  - `plan_carousel`: 1 text/vision LLM completion (typically 3–10 s).
+  - `generate_slide` / `generate_slide_image`: 1–3 image generation calls + 1–3 vision QA calls (15–90 s per slide depending on QA retries).
+  - `generate_all_slides`: runs in the background across N pending slides (up to 3N image + 3N vision QA calls); poll `get_app_state` to track per-slide progress and `qaStatus`.
 
 ## Key Capabilities
 - **Storyboard Planning**: Breaks down a LinkedIn post and optional screenshots into a validated 7–9 slide educational whiteboard sequence.

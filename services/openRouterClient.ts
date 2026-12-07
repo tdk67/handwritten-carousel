@@ -1,20 +1,8 @@
 import { appConfig } from '../config';
 import { QaStatus, SlidePlan, UserBranding } from '../types';
+import { CarouselProviderPort, SlideGenerationResult, ValidationResult } from './providerPort';
 
-export interface SlideGenerationResult {
-  imageUrl: string;
-  qaStatus: QaStatus;
-  qaFeedback?: string;
-  attemptsUsed: number;
-}
-
-export interface ValidationResult {
-  keyValid: boolean;
-  textModelValid: boolean;
-  imageModelValid: boolean;
-  imageRegistryChecked: boolean;
-  error?: string;
-}
+export type { SlideGenerationResult, ValidationResult } from './providerPort';
 
 export function extractJSON(text: string): unknown {
   let cleanText = text.trim();
@@ -132,11 +120,18 @@ async function fetchWithTimeoutAndRetry(
   url: string,
   init: RequestInit,
   externalSignal?: AbortSignal,
-  options?: { timeoutMs?: number; retryOnTimeout?: boolean }
+  options?: {
+    timeoutMs?: number;
+    retryOnTimeout?: boolean;
+    retryOnServerError?: boolean;
+    retryOnNetworkError?: boolean;
+  }
 ): Promise<Response> {
   const { requestTimeoutMs, maxRetries, retryBaseDelayMs } = appConfig.openRouter;
   const timeoutMs = options?.timeoutMs ?? requestTimeoutMs;
   const retryOnTimeout = options?.retryOnTimeout ?? true;
+  const retryOnServerError = options?.retryOnServerError ?? true;
+  const retryOnNetworkError = options?.retryOnNetworkError ?? true;
   let lastError: unknown;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -145,16 +140,23 @@ async function fetchWithTimeoutAndRetry(
       const response = await fetch(url, { ...init, signal });
       cleanup();
 
-      const retryable = response.status === 429 || response.status >= 500;
+      const retryable =
+        response.status === 429 || (retryOnServerError && response.status >= 500);
       if (!retryable || attempt === maxRetries) {
         return response;
       }
+      await response.body?.cancel?.().catch(() => undefined);
       await sleep(retryBaseDelayMs * Math.pow(2, attempt), externalSignal);
     } catch (err) {
       cleanup();
       lastError = err;
       const isTimeoutOrAbort = signal.aborted;
-      if (externalSignal?.aborted || (!retryOnTimeout && isTimeoutOrAbort) || attempt === maxRetries) {
+      if (
+        externalSignal?.aborted ||
+        (!retryOnTimeout && isTimeoutOrAbort) ||
+        (!retryOnNetworkError && !isTimeoutOrAbort) ||
+        attempt === maxRetries
+      ) {
         throw err;
       }
       await sleep(retryBaseDelayMs * Math.pow(2, attempt), externalSignal);
@@ -409,7 +411,12 @@ export async function generateSlideImage(
         }),
       },
       signal,
-      { timeoutMs: appConfig.openRouter.imageTimeoutMs, retryOnTimeout: false }
+      {
+        timeoutMs: appConfig.openRouter.imageTimeoutMs,
+        retryOnTimeout: false,
+        retryOnServerError: false,
+        retryOnNetworkError: false,
+      }
     );
 
     if (!imgResponse.ok) {
@@ -561,3 +568,9 @@ export async function validateOpenRouterConfig(
     };
   }
 }
+
+export const openRouterProvider: CarouselProviderPort = {
+  planCarousel,
+  generateSlideImage,
+  validateConfig: validateOpenRouterConfig,
+};

@@ -10,7 +10,7 @@ LinkedIn creators and educators struggle to turn dense posts into engaging, hand
 
 ## Design & Architecture
 
-CarouselGen separates the UI, stateful carousel orchestration, OpenRouter API adapter, and Open Agentic Web runtime so both human visitors and AI agents drive the exact same domain logic:
+CarouselGen separates the UI, stateful carousel orchestration, OpenRouter provider port/adapter, and Open Agentic Web runtime so both human visitors and cross-origin/in-page agents execute the exact same domain logic, validation, Vision QA, and timeouts:
 
 ```mermaid
 flowchart TD
@@ -21,28 +21,30 @@ flowchart TD
   SiteActions --> BridgeHook["Agent Bridge Hook"]
   App --> Hook["useCarousel Hook"]
   BridgeHook --> Hook
-  Hook -->|"Plan / Image / QA"| Client["OpenRouter Client"]
+  Hook -->|"CarouselProviderPort"| Client["OpenRouter Client"]
   Hook -->|"Lazy Export"| PDF["jsPDF Exporter"]
   App -->|"Local Secrets"| IDB["IndexedDB Store"]
-  Bridge -->|"Headless"| BridgeStore["Bridge Store"]
+  Bridge -->|"Compiled Store"| BridgeStore["public/carousel-bridge-store.js"]
+  BridgeStore --> Client
+  BridgeStore --> IDB
   Client -->|"HTTPS + BYOK"| OpenRouter["OpenRouter API"]
-  BridgeStore -->|"HTTPS + BYOK"| OpenRouter
 ```
 
 ### Component Map
 
 | Component | Responsibility | Source |
 |---|---|---|
-| **UI & Accessible Dialogs** | Landing page, controlled input form, editable slide cards & QA badges, transactional Settings modal, and Agent Assistant drawer | [`App.tsx`](./App.tsx), [`components/`](./components) |
-| **Carousel Orchestration** | Lifted state, `AbortController` set cancellation, partial/full PDF export, and error banner state | [`services/useCarousel.ts`](./services/useCarousel.ts) |
-| **OpenRouter Adapter** | `{ slides }` schema validation, client UUIDs, `/images` (`3:4`) + `/images/models` check, 3-attempt Vision QA, timeouts & backoff | [`services/openRouterClient.ts`](./services/openRouterClient.ts) |
-| **Configuration & Storage** | Fail-fast typed config and browser-local IndexedDB secret store (with *Forget Stored Key*) | [`config.json`](./config.json), [`config.ts`](./config.ts), [`keyStore.ts`](./keyStore.ts) |
-| **Open Agentic Web** | HOCON network, compiled network JSON, in-page actions, cross-origin bridge, and Vercel CSP/CORS headers | [`agentic/`](./agentic), [`public/`](./public), [`vercel.json`](./vercel.json) |
+| **UI & Accessible Dialogs** | Landing page, controlled input form, editable slide cards & QA badges, transactional Settings modal, safe Markdown/CRUSE Agent drawer | [`App.tsx`](./App.tsx), [`components/`](./components) |
+| **Carousel Orchestration** | Lifted state, per-slide concurrency guard, `AbortController` set cancellation, partial/full PDF export, and error banner state | [`services/useCarousel.ts`](./services/useCarousel.ts) |
+| **Provider Port & OpenRouter Adapter** | Hexagonal `CarouselProviderPort`, `{ slides }` schema validation, client UUIDs, `/images` (`3:4`) + `/images/models` check, 3-attempt Vision QA, timeouts & `429`-only image retry | [`services/providerPort.ts`](./services/providerPort.ts), [`services/openRouterClient.ts`](./services/openRouterClient.ts) |
+| **Unified Bridge Store** | TypeScript headless bridge compiled via Vite into `public/carousel-bridge-store.js` so bridge actions share `config.json`, `keyStore`, validation, and Vision QA | [`services/carouselBridgeStore.ts`](./services/carouselBridgeStore.ts), [`scripts/build-bridge.mjs`](./scripts/build-bridge.mjs) |
+| **Configuration & Storage** | Fail-fast typed config, cached IndexedDB secret store (with *Forget Stored Key*), and self-hosted `@fontsource` fonts | [`config.json`](./config.json), [`config.ts`](./config.ts), [`keyStore.ts`](./keyStore.ts) |
+| **Open Agentic Web** | HOCON network, compiled network JSON, in-page actions, cross-origin bridge, and Vercel strict CSP/CORS headers | [`agentic/`](./agentic), [`public/`](./public), [`vercel.json`](./vercel.json) |
 
 ### BYOK Threat Model
 - OpenRouter API keys and model selections are stored strictly in browser-local `IndexedDB` (`CarouselGenStore`) and can be deleted anytime via **Settings → Forget Stored Key**.
 - Keys are never sent to static hosting, never logged, never returned by `get_capabilities`, and never placed in agent prompts.
-- [`vercel.json`](./vercel.json) enforces `script-src 'self'` CSP on app pages while allowing CORS and `frame-ancestors *` on `/bridge/*`.
+- Display fonts (`Nunito`, `Shantell Sans`, `Patrick Hand`, `Kalam`) are self-hosted via `@fontsource/*` with zero external font requests; [`vercel.json`](./vercel.json) enforces `script-src 'self'` and `font-src 'self'` CSP on app pages while allowing CORS and `frame-ancestors *` on `/bridge/*`.
 
 ---
 
@@ -50,7 +52,7 @@ flowchart TD
 
 ### Prerequisites
 - **Node.js 22+** and **npm**
-- An **OpenRouter API key** (configured in the browser UI; no server `.env` file is required)
+- An **OpenRouter API key** (configured in the browser UI; `.env` is only needed if you run the optional local `npm run smoke:live` script — see [`.env.example`](./.env.example))
 
 ### Local Setup
 
@@ -75,7 +77,7 @@ Open `http://localhost:3000` in your browser.
 5. Review each slide's QA badge (`Spelling QA Passed`, `QA Issues`, or `QA Skipped`) and click **Download Compiled PDF** (supports partial or full export).
 
 ### 2. In-Page Agent & Open Agentic Web Endpoints
-Click **Agent Assistant** (bottom-right) to drive the workspace in natural language. Costly actions (`plan_carousel`, `generate_slide`, `generate_all_slides`) prompt for explicit confirmation (`onActionConfirm`) before spending OpenRouter credits.
+Click **Agent Assistant** (bottom-right) to drive the workspace in natural language. Costly actions (`plan_carousel`, `generate_slide`, `generate_all_slides`) prompt for explicit confirmation (`onActionConfirm`) showing the action name, description, origin, arguments, and estimated OpenRouter call count before spending credits.
 
 | Endpoint | Purpose |
 |---|---|
@@ -86,15 +88,31 @@ Click **Agent Assistant** (bottom-right) to drive the workspace in natural langu
 | `/llms.txt` & `/privacy.html` | Machine-readable site summary and client-side privacy policy |
 
 ### 3. Testing, Linting & Configuration
-All operational defaults (OpenRouter base URL, default models, `7–9` slide bounds, `3` QA attempts, timeouts, and PDF dimensions) live in [`config.json`](./config.json) and are validated at startup by [`config.ts`](./config.ts).
+All operational defaults (OpenRouter base URL, default models, `7–9` slide bounds, `3` QA attempts, timeouts, agent runtime URLs, and PDF dimensions) live in [`config.json`](./config.json) and are validated at startup by [`config.ts`](./config.ts).
 
 ```bash
-npm test               # Run Vitest unit & jsdom component tests (11 tests)
-npm run check:network  # Verify agentic/carouselgen.hocon matches public/carouselgen.network.json
-npm run lint           # TypeScript type-check (tsc --noEmit)
-npm run build          # Run check:network + production Vite build into dist/
+npm test               # Run Vitest unit, hook, and jsdom component tests
+npm run lint           # TypeScript type-check (tsc --noEmit) + ESLint (including react-hooks)
+npm run check:network  # Verify agentic/carouselgen.hocon, manifest, llms.txt, and index.html match config.json
+npm run check:bridge   # Verify public/carousel-bridge-store.js matches services/carouselBridgeStore.ts
+npm run build          # Run check:network + check:bridge + production Vite build into dist/
 npm run build:network  # Recompile public/carouselgen.network.json after editing agentic/carouselgen.hocon
+npm run build:bridge   # Recompile public/carousel-bridge-store.js after editing services/carouselBridgeStore.ts
+npm run smoke:deploy   # Verify live production endpoints, CSP, and CORS headers
 ```
+
+---
+
+## Status, Limitations & Cost
+
+- **Production Deployment:** Live at [https://handwritten-carousel.vercel.app](https://handwritten-carousel.vercel.app). Post-deploy smoke verification runs via [`.github/workflows/smoke-live.yml`](./.github/workflows/smoke-live.yml) (`npm run smoke:deploy`).
+- **OpenRouter API Calls & Cost:**
+  - Storyboard planning (`plan_carousel`): 1 chat/vision completion.
+  - Per slide (`generate_slide`): 1–3 image generation calls (`/images`) + 1–3 vision QA calls (`/chat/completions`). Paid `/images` POSTs never retry on `5xx`, timeouts, or network errors (only HTTP `429` rate limits).
+  - Full deck (`generate_all_slides`, 7–9 slides): 7–27 image calls + 7–27 vision QA calls depending on QA pass rate.
+- **Latency & Browser Memory:**
+  - `generate_all_slides` runs sequentially to stay within OpenRouter rate limits (~20–60 s per slide; ~2–8 min for a full 7–9 slide carousel).
+  - Generated slide images and uploaded screenshots are held in browser memory until PDF export.
 
 ---
 
@@ -103,13 +121,13 @@ npm run build:network  # Recompile public/carouselgen.network.json after editing
 - [ ] **Combined `frontend-slides` + `CarouselGen` Skill (`whiteboard-deck`)**: Chain `CarouselGen`'s spelling-verified handwritten diagrams with `frontend-slides` `1920×1080` animated HTML presentations.
 - [ ] **HTML-to-PDF Export**: Convert combined HTML slide decks into multi-page PDFs so every workflow produces a LinkedIn-ready PDF.
 - [ ] **Per-Slide PNG Export & Aspect Ratio Selector**: Add individual PNG downloads and selectable `3:4` vs. `16:9` / `4:3` aspect ratios in [`config.json`](./config.json).
-- [ ] **Post-Deploy Smoke Check**: Verify live `https://handwritten-carousel.vercel.app` agentic endpoints and CSP/CORS headers in CI after deployment.
 
 ---
 
 ## Further Documentation & License
 
+- [docs/requirements.md](./docs/requirements.md) — Current functional & non-functional requirements and verification matrix
 - [TODO.md](./TODO.md) — Planned combined HTML-to-PDF presentation workflow
 - [PRD.md](./PRD.md) — Original v1 product specification (historical baseline)
 - [vercel.json](./vercel.json) — Production CSP, CORS, and bridge framing headers
-- **License:** MIT
+- **License:** [MIT](./LICENSE)

@@ -13,6 +13,11 @@ export interface AppConfig {
     maxRetries: number;
     retryBaseDelayMs: number;
   };
+  agent: {
+    runtimeUrl: string;
+    sandboxWorkerUrl: string;
+    maxActionTimeoutMs: number;
+  };
   carousel: {
     minSlides: number;
     maxSlides: number;
@@ -46,6 +51,14 @@ function assertPositiveNumber(value: unknown, path: string): number {
   return value;
 }
 
+function assertPositiveInteger(value: unknown, path: string): number {
+  const num = assertPositiveNumber(value, path);
+  if (!Number.isInteger(num)) {
+    throw new Error(`Configuration error: "${path}" must be a positive integer.`);
+  }
+  return num;
+}
+
 function validateConfig(cfg: AppConfig): AppConfig {
   assertNonEmptyString(cfg.appName, 'appName');
   assertNonEmptyString(cfg.siteUrl, 'siteUrl');
@@ -55,10 +68,23 @@ function validateConfig(cfg: AppConfig): AppConfig {
   assertNonEmptyString(cfg.openRouter?.defaultImageModel, 'openRouter.defaultImageModel');
   assertPositiveNumber(cfg.openRouter?.requestTimeoutMs, 'openRouter.requestTimeoutMs');
   assertPositiveNumber(cfg.openRouter?.imageTimeoutMs, 'openRouter.imageTimeoutMs');
-  assertPositiveNumber(cfg.carousel?.maxQaAttempts, 'carousel.maxQaAttempts');
+  assertNonEmptyString(cfg.agent?.runtimeUrl, 'agent.runtimeUrl');
+  assertNonEmptyString(cfg.agent?.sandboxWorkerUrl, 'agent.sandboxWorkerUrl');
+  const maxActionTimeout = assertPositiveInteger(cfg.agent?.maxActionTimeoutMs, 'agent.maxActionTimeoutMs');
+  if (maxActionTimeout < 100 || maxActionTimeout > 300000) {
+    throw new Error('Configuration error: "agent.maxActionTimeoutMs" must be between 100 and 300000.');
+  }
+  const minSlides = assertPositiveInteger(cfg.carousel?.minSlides, 'carousel.minSlides');
+  const maxSlides = assertPositiveInteger(cfg.carousel?.maxSlides, 'carousel.maxSlides');
+  if (maxSlides < minSlides) {
+    throw new Error('Configuration error: "carousel.maxSlides" must be >= "carousel.minSlides".');
+  }
+  assertPositiveInteger(cfg.carousel?.maxQaAttempts, 'carousel.maxQaAttempts');
   assertNonEmptyString(cfg.carousel?.imageAspectRatio, 'carousel.imageAspectRatio');
+  assertPositiveInteger(cfg.carousel?.maxScreenshotBytes, 'carousel.maxScreenshotBytes');
   assertPositiveNumber(cfg.carousel?.pdf?.widthPx, 'carousel.pdf.widthPx');
   assertPositiveNumber(cfg.carousel?.pdf?.heightPx, 'carousel.pdf.heightPx');
+  assertNonEmptyString(cfg.carousel?.pdf?.defaultFilename, 'carousel.pdf.defaultFilename');
   return cfg;
 }
 
