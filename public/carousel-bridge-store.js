@@ -3,7 +3,7 @@ const appName = "CarouselGen";
 const siteUrl = "https://handwritten-carousel.vercel.app";
 const contactEmail = "hello@tdeak67.com";
 const openRouter = { "baseUrl": "https://openrouter.ai/api/v1", "defaultTextModel": "google/gemini-3.8-flash", "defaultImageModel": "google/gemini-3.1-flash-image-preview", "requestTimeoutMs": 6e4, "imageTimeoutMs": 12e4, "maxRetries": 2, "retryBaseDelayMs": 1e3 };
-const agent = { "runtimeUrl": "/runtime/index.js", "sandboxWorkerUrl": "/runtime/sandbox-worker.js", "maxActionTimeoutMs": 3e5 };
+const agent = { "runtimeUrl": "/runtime/index.js", "sandboxWorkerUrl": "/runtime/sandbox-worker.js", "maxActionTimeoutMs": 3e5, "planActionTimeoutMs": 18e4, "generateSlideActionTimeoutMs": 3e5 };
 const carousel = { "minSlides": 7, "maxSlides": 9, "maxQaAttempts": 3, "imageAspectRatio": "3:4", "maxScreenshotBytes": 5242880, "allowedScreenshotMimeTypes": ["image/png", "image/jpeg", "image/webp"], "defaultBranding": { "name": "", "website": "" }, "pdf": { "widthPx": 800, "heightPx": 1066, "defaultFilename": "my-linkedin-carousel.pdf" } };
 const rawConfig = {
   appName,
@@ -33,7 +33,7 @@ function assertPositiveInteger(value, path) {
   return num;
 }
 function validateConfig(cfg) {
-  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s;
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u;
   assertNonEmptyString(cfg.appName, "appName");
   assertNonEmptyString(cfg.siteUrl, "siteUrl");
   assertNonEmptyString(cfg.contactEmail, "contactEmail");
@@ -48,17 +48,32 @@ function validateConfig(cfg) {
   if (maxActionTimeout < 100 || maxActionTimeout > 3e5) {
     throw new Error('Configuration error: "agent.maxActionTimeoutMs" must be between 100 and 300000.');
   }
-  const minSlides = assertPositiveInteger((_i = cfg.carousel) == null ? void 0 : _i.minSlides, "carousel.minSlides");
-  const maxSlides = assertPositiveInteger((_j = cfg.carousel) == null ? void 0 : _j.maxSlides, "carousel.maxSlides");
+  const planActionTimeout = assertPositiveInteger((_i = cfg.agent) == null ? void 0 : _i.planActionTimeoutMs, "agent.planActionTimeoutMs");
+  if (planActionTimeout < 100 || planActionTimeout > maxActionTimeout) {
+    throw new Error(
+      `Configuration error: "agent.planActionTimeoutMs" must be between 100 and ${maxActionTimeout}.`
+    );
+  }
+  const generateSlideActionTimeout = assertPositiveInteger(
+    (_j = cfg.agent) == null ? void 0 : _j.generateSlideActionTimeoutMs,
+    "agent.generateSlideActionTimeoutMs"
+  );
+  if (generateSlideActionTimeout < 100 || generateSlideActionTimeout > maxActionTimeout) {
+    throw new Error(
+      `Configuration error: "agent.generateSlideActionTimeoutMs" must be between 100 and ${maxActionTimeout}.`
+    );
+  }
+  const minSlides = assertPositiveInteger((_k = cfg.carousel) == null ? void 0 : _k.minSlides, "carousel.minSlides");
+  const maxSlides = assertPositiveInteger((_l = cfg.carousel) == null ? void 0 : _l.maxSlides, "carousel.maxSlides");
   if (maxSlides < minSlides) {
     throw new Error('Configuration error: "carousel.maxSlides" must be >= "carousel.minSlides".');
   }
-  assertPositiveInteger((_k = cfg.carousel) == null ? void 0 : _k.maxQaAttempts, "carousel.maxQaAttempts");
-  assertNonEmptyString((_l = cfg.carousel) == null ? void 0 : _l.imageAspectRatio, "carousel.imageAspectRatio");
-  assertPositiveInteger((_m = cfg.carousel) == null ? void 0 : _m.maxScreenshotBytes, "carousel.maxScreenshotBytes");
-  assertPositiveNumber((_o = (_n = cfg.carousel) == null ? void 0 : _n.pdf) == null ? void 0 : _o.widthPx, "carousel.pdf.widthPx");
-  assertPositiveNumber((_q = (_p = cfg.carousel) == null ? void 0 : _p.pdf) == null ? void 0 : _q.heightPx, "carousel.pdf.heightPx");
-  assertNonEmptyString((_s = (_r = cfg.carousel) == null ? void 0 : _r.pdf) == null ? void 0 : _s.defaultFilename, "carousel.pdf.defaultFilename");
+  assertPositiveInteger((_m = cfg.carousel) == null ? void 0 : _m.maxQaAttempts, "carousel.maxQaAttempts");
+  assertNonEmptyString((_n = cfg.carousel) == null ? void 0 : _n.imageAspectRatio, "carousel.imageAspectRatio");
+  assertPositiveInteger((_o = cfg.carousel) == null ? void 0 : _o.maxScreenshotBytes, "carousel.maxScreenshotBytes");
+  assertPositiveNumber((_q = (_p = cfg.carousel) == null ? void 0 : _p.pdf) == null ? void 0 : _q.widthPx, "carousel.pdf.widthPx");
+  assertPositiveNumber((_s = (_r = cfg.carousel) == null ? void 0 : _r.pdf) == null ? void 0 : _s.heightPx, "carousel.pdf.heightPx");
+  assertNonEmptyString((_u = (_t = cfg.carousel) == null ? void 0 : _t.pdf) == null ? void 0 : _u.defaultFilename, "carousel.pdf.defaultFilename");
   return cfg;
 }
 const appConfig = validateConfig(rawConfig);
@@ -491,19 +506,14 @@ async function generateSlideImage(visualPrompt, branding, textLabels, apiKey, te
     attemptsUsed
   };
 }
-const clampActionTimeout = (ms) => Math.max(100, Math.min(appConfig.agent.maxActionTimeoutMs, ms));
 const bridgeConfig = Object.freeze({
   minSlides: appConfig.carousel.minSlides,
   maxSlides: appConfig.carousel.maxSlides,
   maxQaAttempts: appConfig.carousel.maxQaAttempts,
   imageAspectRatio: appConfig.carousel.imageAspectRatio,
   pdfDefaultFilename: appConfig.carousel.pdf.defaultFilename,
-  planActionTimeoutMs: clampActionTimeout(
-    appConfig.openRouter.requestTimeoutMs * (appConfig.openRouter.maxRetries + 1)
-  ),
-  generateSlideActionTimeoutMs: clampActionTimeout(
-    appConfig.carousel.maxQaAttempts * (appConfig.openRouter.imageTimeoutMs + appConfig.openRouter.requestTimeoutMs * (appConfig.openRouter.maxRetries + 1))
-  )
+  planActionTimeoutMs: appConfig.agent.planActionTimeoutMs,
+  generateSlideActionTimeoutMs: appConfig.agent.generateSlideActionTimeoutMs
 });
 async function getReadinessStatus() {
   try {

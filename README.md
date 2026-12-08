@@ -44,7 +44,7 @@ flowchart TD
 ### BYOK Threat Model
 - OpenRouter API keys and model selections are stored strictly in browser-local `IndexedDB` (`CarouselGenStore`) and can be deleted anytime via **Settings → Forget Stored Key**.
 - Keys are never sent to static hosting, never logged, never returned by `get_capabilities`, and never placed in agent prompts.
-- Display fonts (`Nunito`, `Shantell Sans`, `Patrick Hand`, `Kalam`) are self-hosted via `@fontsource/*` with zero external font requests; [`vercel.json`](./vercel.json) enforces `script-src 'self'` and `font-src 'self'` CSP on app pages while allowing CORS and `frame-ancestors *` on `/bridge/*`.
+- Display fonts (`Nunito`, `Shantell Sans`, `Patrick Hand`, `Kalam`) are self-hosted via `@fontsource/*` (`latin` subsets) with zero external font requests; [`vercel.json`](./vercel.json) enforces `script-src 'self'` and `font-src 'self'` CSP on app pages while allowing CORS and `frame-ancestors *` on `/bridge/*`.
 
 ---
 
@@ -88,7 +88,7 @@ Click **Agent Assistant** (bottom-right) to drive the workspace in natural langu
 | `/llms.txt` & `/privacy.html` | Machine-readable site summary and client-side privacy policy |
 
 ### 3. Testing, Linting & Configuration
-All operational defaults (OpenRouter base URL, default models, `7–9` slide bounds, `3` QA attempts, timeouts, agent runtime URLs, and PDF dimensions) live in [`config.json`](./config.json) and are validated at startup by [`config.ts`](./config.ts).
+All operational defaults (OpenRouter base URL, default models, `7–9` slide bounds, `3` QA attempts, request/action timeouts including `planActionTimeoutMs` and `generateSlideActionTimeoutMs`, agent runtime URLs, and PDF dimensions) live in [`config.json`](./config.json) and are validated at startup by [`config.ts`](./config.ts).
 
 ```bash
 npm test               # Run Vitest unit, hook, and jsdom component tests

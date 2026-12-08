@@ -1,14 +1,14 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import '@fontsource/nunito/400.css';
-import '@fontsource/nunito/600.css';
-import '@fontsource/nunito/700.css';
-import '@fontsource/shantell-sans/400.css';
-import '@fontsource/shantell-sans/600.css';
-import '@fontsource/shantell-sans/800.css';
-import '@fontsource/patrick-hand/400.css';
-import '@fontsource/kalam/400.css';
-import '@fontsource/kalam/700.css';
+import '@fontsource/nunito/latin-400.css';
+import '@fontsource/nunito/latin-600.css';
+import '@fontsource/nunito/latin-700.css';
+import '@fontsource/shantell-sans/latin-400.css';
+import '@fontsource/shantell-sans/latin-600.css';
+import '@fontsource/shantell-sans/latin-800.css';
+import '@fontsource/patrick-hand/latin-400.css';
+import '@fontsource/kalam/latin-400.css';
+import '@fontsource/kalam/latin-700.css';
 import './index.css';
 import App from './App';
 

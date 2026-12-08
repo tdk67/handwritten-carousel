@@ -17,6 +17,8 @@ export interface AppConfig {
     runtimeUrl: string;
     sandboxWorkerUrl: string;
     maxActionTimeoutMs: number;
+    planActionTimeoutMs: number;
+    generateSlideActionTimeoutMs: number;
   };
   carousel: {
     minSlides: number;
@@ -73,6 +75,21 @@ function validateConfig(cfg: AppConfig): AppConfig {
   const maxActionTimeout = assertPositiveInteger(cfg.agent?.maxActionTimeoutMs, 'agent.maxActionTimeoutMs');
   if (maxActionTimeout < 100 || maxActionTimeout > 300000) {
     throw new Error('Configuration error: "agent.maxActionTimeoutMs" must be between 100 and 300000.');
+  }
+  const planActionTimeout = assertPositiveInteger(cfg.agent?.planActionTimeoutMs, 'agent.planActionTimeoutMs');
+  if (planActionTimeout < 100 || planActionTimeout > maxActionTimeout) {
+    throw new Error(
+      `Configuration error: "agent.planActionTimeoutMs" must be between 100 and ${maxActionTimeout}.`
+    );
+  }
+  const generateSlideActionTimeout = assertPositiveInteger(
+    cfg.agent?.generateSlideActionTimeoutMs,
+    'agent.generateSlideActionTimeoutMs'
+  );
+  if (generateSlideActionTimeout < 100 || generateSlideActionTimeout > maxActionTimeout) {
+    throw new Error(
+      `Configuration error: "agent.generateSlideActionTimeoutMs" must be between 100 and ${maxActionTimeout}.`
+    );
   }
   const minSlides = assertPositiveInteger(cfg.carousel?.minSlides, 'carousel.minSlides');
   const maxSlides = assertPositiveInteger(cfg.carousel?.maxSlides, 'carousel.maxSlides');

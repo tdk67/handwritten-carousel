@@ -2,8 +2,10 @@ import React from 'react';
 import { appConfig } from '../config';
 import {
   ActionConfirmItem,
+  AgentTraceEntry,
   CrusePresentation,
   streamAgentTurn,
+  stripStreamingCruseFences,
   submitAgentAction,
 } from '../services/agentService';
 import { AgentRichMessage } from './AgentRichMessage';
@@ -36,6 +38,22 @@ const QUICK_PROMPTS = [
   'Sketch all pending slides',
   'Export carousel to PDF',
 ];
+
+const PAID_ACTIONS = new Set(['plan_carousel', 'generate_slide', 'generate_all_slides']);
+const MAX_TRACE_ENTRIES = 30;
+let fallbackMsgSeq = 0;
+
+function nextMessageId(prefix: string): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  fallbackMsgSeq += 1;
+  return `${prefix}-${fallbackMsgSeq}`;
+}
+
+function isPaidConfirmation(items: ActionConfirmItem[]): boolean {
+  return items.some((item) => item.effect === 'irreversible' || PAID_ACTIONS.has(item.action));
+}
 
 function estimateCostHint(item: ActionConfirmItem, pendingSlideCount: number): string {
   const maxQa = appConfig.carousel.maxQaAttempts;
@@ -74,6 +92,7 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
   const [liveAnnouncement, setLiveAnnouncement] = React.useState('');
   const [pendingConfirm, setPendingConfirm] = React.useState<PendingConfirmation | null>(null);
   const [submittedActionIds, setSubmittedActionIds] = React.useState<Record<string, boolean>>({});
+  const [traceEntries, setTraceEntries] = React.useState<AgentTraceEntry[]>([]);
   const [messages, setMessages] = React.useState<Message[]>([
     {
       id: 'welcome',
@@ -168,22 +187,23 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
       const replyText = 'Please connect your OpenRouter API key in Settings first so I can run the agent network.';
       setMessages((prev) => [
         ...prev,
-        { id: `u-${Date.now()}`, role: 'user', text: trimmed },
-        { id: `a-${Date.now() + 1}`, role: 'assistant', text: replyText },
+        { id: nextMessageId('u'), role: 'user', text: trimmed },
+        { id: nextMessageId('a'), role: 'assistant', text: replyText },
       ]);
       setLiveAnnouncement(replyText);
       setInput('');
       return;
     }
 
-    const userMsg: Message = { id: `u-${Date.now()}`, role: 'user', text: trimmed };
-    const assistantId = `a-${Date.now() + 1}`;
+    const userMsg: Message = { id: nextMessageId('u'), role: 'user', text: trimmed };
+    const assistantId = nextMessageId('a');
     setMessages((prev) => [...prev, userMsg, { id: assistantId, role: 'assistant', text: '' }]);
     setInput('');
     setIsBusy(true);
 
     try {
       let accumulated = '';
+      let visibleText = '';
       let finalTurnId: string | undefined;
       let finalPresentation: CrusePresentation | null | undefined;
 
@@ -194,15 +214,19 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
         setStatus,
         requestActionConfirmation
       )) {
-        if (ev.type === 'delta') {
+        if (ev.type === 'trace') {
+          setTraceEntries((prev) => [...prev, ev.entry].slice(-MAX_TRACE_ENTRIES));
+        } else if (ev.type === 'delta') {
           accumulated += ev.text;
+          visibleText = stripStreamingCruseFences(accumulated);
           setMessages((prev) =>
-            prev.map((m) => (m.id === assistantId ? { ...m, text: accumulated } : m))
+            prev.map((m) => (m.id === assistantId ? { ...m, text: visibleText } : m))
           );
         } else if (ev.type === 'completed') {
-          if (ev.text && !accumulated.trim()) {
-            accumulated = ev.text;
-          }
+          visibleText =
+            typeof ev.text === 'string'
+              ? ev.text
+              : stripStreamingCruseFences(accumulated);
           finalTurnId = ev.turnId;
           finalPresentation = ev.presentation ?? null;
           setMessages((prev) =>
@@ -210,7 +234,7 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
               m.id === assistantId
                 ? {
                     ...m,
-                    text: accumulated,
+                    text: visibleText,
                     turnId: finalTurnId,
                     presentation: finalPresentation,
                   }
@@ -220,13 +244,13 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
         }
       }
 
-      const finalText = accumulated.trim()
-        ? accumulated
+      const finalText = visibleText.trim()
+        ? visibleText
         : finalPresentation?.components?.length
           ? ''
           : 'Done. Check the workspace for updates.';
 
-      if (finalText !== accumulated) {
+      if (finalText !== visibleText) {
         setMessages((prev) =>
           prev.map((m) => (m.id === assistantId ? { ...m, text: finalText } : m))
         );
@@ -244,7 +268,12 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
     }
   };
 
-  const handleCruseActionClick = async (turnId: string, componentId: string, label: string) => {
+  const handleCruseSubmission = async (
+    turnId: string,
+    componentId: string,
+    label: string,
+    values?: Record<string, unknown>
+  ) => {
     if (isBusy) return;
     setIsBusy(true);
     const key = `${turnId}:${componentId}`;
@@ -255,12 +284,13 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
         apiKey,
         textModel,
         setStatus,
-        requestActionConfirmation
+        requestActionConfirmation,
+        values
       );
       if (!receipts) {
         setMessages((prev) => [
           ...prev,
-          { id: `a-${Date.now()}`, role: 'assistant', text: `Cancelled "${label}".` },
+          { id: nextMessageId('a'), role: 'assistant', text: `Cancelled "${label}".` },
         ]);
         setLiveAnnouncement(`Cancelled ${label}.`);
         return;
@@ -272,14 +302,14 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
       const receiptText = `Action "${label}" completed (${summary}).`;
       setMessages((prev) => [
         ...prev,
-        { id: `a-${Date.now()}`, role: 'assistant', text: receiptText },
+        { id: nextMessageId('a'), role: 'assistant', text: receiptText },
       ]);
       setLiveAnnouncement(receiptText);
     } catch (err: unknown) {
       const errText = `⚠️ ${err instanceof Error ? err.message : 'Action failed.'}`;
       setMessages((prev) => [
         ...prev,
-        { id: `a-${Date.now()}`, role: 'assistant', text: errText },
+        { id: nextMessageId('a'), role: 'assistant', text: errText },
       ]);
       setLiveAnnouncement(errText);
     } finally {
@@ -287,6 +317,11 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
       setStatus('');
     }
   };
+
+  const sendBlocked = isBusy || !input.trim();
+  const confirmTitle = pendingConfirm && isPaidConfirmation(pendingConfirm.items)
+    ? 'Confirm OpenRouter Action (Uses API Credits)'
+    : 'Confirm Workspace Action';
 
   return (
     <div className="fixed bottom-5 right-5 z-40">
@@ -362,7 +397,10 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
                     isBusy={isBusy}
                     submittedActionIds={submittedActionIds}
                     onActionClick={(turnId, componentId, label) =>
-                      void handleCruseActionClick(turnId, componentId, label)
+                      void handleCruseSubmission(turnId, componentId, label)
+                    }
+                    onFormSubmit={(turnId, componentId, values, label) =>
+                      void handleCruseSubmission(turnId, componentId, label, values)
                     }
                     onChoiceSelect={(choiceText) => void sendMessage(choiceText)}
                   />
@@ -378,7 +416,7 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
                 className="p-3 border-2 border-current rounded bg-[var(--wash-b)] space-y-2"
               >
                 <div id="agent-confirm-title" className="font-bold text-xs uppercase tracking-wider">
-                  Confirm OpenRouter Action (Uses API Credits)
+                  {confirmTitle}
                 </div>
                 {pendingConfirm.items.map((item, idx) => (
                   <div key={idx} className="text-xs bg-white/90 p-2 rounded border border-current space-y-1">
@@ -435,14 +473,34 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
             )}
           </div>
 
+          {traceEntries.length > 0 && (
+            <details className="pb-2 text-xs">
+              <summary className="hand font-bold text-[var(--ink-soft)] cursor-pointer select-none">
+                Agent Activity Log ({traceEntries.length})
+              </summary>
+              <ul className="mt-1 max-h-24 overflow-y-auto space-y-0.5 pl-3 text-[11px] text-[var(--ink-soft)] border-l-2 border-current/30">
+                {traceEntries.map((entry) => (
+                  <li key={entry.id}>
+                    <span className="font-mono font-semibold">{entry.name}</span> · {entry.status}
+                    {entry.detail ? ` — ${entry.detail.slice(0, 80)}` : ''}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+
           <div className="flex flex-wrap gap-1.5 pb-2">
             {QUICK_PROMPTS.map((q) => (
               <button
                 key={q}
                 type="button"
-                disabled={isBusy}
-                onClick={() => sendMessage(q)}
-                className="hand text-xs font-bold px-2 py-1 border border-current rounded bg-[var(--wash-c)] hover:opacity-80 disabled:opacity-50"
+                aria-disabled={isBusy}
+                onClick={() => {
+                  if (!isBusy) void sendMessage(q);
+                }}
+                className={`hand text-xs font-bold px-2 py-1 border border-current rounded bg-[var(--wash-c)] hover:opacity-80 ${
+                  isBusy ? 'opacity-50 cursor-not-allowed' : ''
+                }`}
               >
                 {q}
               </button>
@@ -452,7 +510,7 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              void sendMessage(input);
+              if (!sendBlocked) void sendMessage(input);
             }}
             className="flex gap-2 pt-2 border-t-2 border-dashed border-current"
           >
@@ -469,8 +527,8 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
             />
             <button
               type="submit"
-              disabled={isBusy || !input.trim()}
-              className="btn-handwritten text-sm py-2 px-4"
+              aria-disabled={sendBlocked}
+              className={`btn-handwritten text-sm py-2 px-4 ${sendBlocked ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
               Send
             </button>

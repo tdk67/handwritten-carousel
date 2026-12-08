@@ -48,21 +48,66 @@ export interface CruseConfirmComponent {
   confirmLabel?: string;
 }
 
+export interface CruseFormFieldSchema {
+  type?: 'string' | 'number' | 'integer' | 'boolean' | 'array';
+  title?: string;
+  description?: string;
+  enum?: Array<string | number | boolean>;
+  default?: unknown;
+}
+
+export interface CruseFormComponent {
+  id: string;
+  kind: 'form';
+  title?: string;
+  submitLabel?: string;
+  schema: {
+    properties: Record<string, CruseFormFieldSchema>;
+    required?: string[];
+  };
+  submit?: {
+    label?: string;
+    actions?: Array<{
+      action: string;
+      arguments?: Record<string, unknown>;
+      inputs?: Record<string, string>;
+    }>;
+  };
+}
+
+export interface CruseUnsupportedComponent {
+  id: string;
+  kind: string;
+  title?: string;
+}
+
 export type CruseComponent =
   | CruseTableComponent
   | CruseInfoComponent
   | CruseReportComponent
   | CruseActionComponent
   | CruseChoiceComponent
-  | CruseConfirmComponent;
+  | CruseConfirmComponent
+  | CruseFormComponent
+  | CruseUnsupportedComponent;
 
 export interface CrusePresentation {
   version: number;
   components: CruseComponent[];
 }
 
+export interface AgentTraceEntry {
+  id: string;
+  kind: 'agent' | 'tool';
+  name: string;
+  status: 'started' | 'completed' | 'failed';
+  detail?: string;
+  timestamp: number;
+}
+
 export type AgentStreamEvent =
   | { type: 'delta'; text: string }
+  | { type: 'trace'; entry: AgentTraceEntry }
   | {
       type: 'completed';
       turnId?: string;
@@ -80,11 +125,16 @@ export interface ActionReceipt {
 
 interface RuntimeTurnEvent {
   type: string;
+  id?: string;
+  seq?: number;
+  timestamp?: number;
   turnId?: string;
   visibility?: string;
   delta?: string;
   tool?: { name?: string };
   source?: { agent?: string };
+  resultPreview?: string;
+  error?: string;
   result?: {
     turnId?: string;
     text?: string;
@@ -113,6 +163,16 @@ let cachedEngine: RuntimeEngine | null = null;
 export function resetAgentEngine(): void {
   cachedKey = '';
   cachedEngine = null;
+}
+
+export function stripStreamingCruseFences(raw: string): string {
+  if (!raw) return '';
+  let out = raw.replace(/```cruse-ui[\s\S]*?```/gi, '').trim();
+  const incompleteIdx = out.search(/```cruse-ui/i);
+  if (incompleteIdx >= 0) {
+    out = out.slice(0, incompleteIdx).trim();
+  }
+  return out;
 }
 
 async function getOrCreateEngine(
@@ -189,24 +249,59 @@ export async function* streamAgentTurn(
   }
 
   const engine = await getOrCreateEngine(apiKey, textModel, onStatus, onActionConfirm);
-  let streamedAny = false;
 
   try {
     onStatus?.('Thinking…');
     for await (const ev of engine.streamTurn(userMessage)) {
-      if (ev.type === 'agent.started' && ev.source?.agent && ev.source.agent !== 'carousel_concierge') {
-        onStatus?.(`Consulting ${ev.source.agent.replace(/_/g, ' ')}…`);
+      const ts = typeof ev.timestamp === 'number' ? ev.timestamp : Date.now();
+      if (ev.type === 'agent.started' && ev.source?.agent) {
+        if (ev.source.agent !== 'carousel_concierge') {
+          onStatus?.(`Consulting ${ev.source.agent.replace(/_/g, ' ')}…`);
+        }
+        yield {
+          type: 'trace',
+          entry: {
+            id: ev.id || `agent-${ev.seq ?? ts}`,
+            kind: 'agent',
+            name: ev.source.agent,
+            status: 'started',
+            timestamp: ts,
+          },
+        };
       } else if (ev.type === 'tool.started') {
-        const label = (ev.tool?.name || 'action').replace(/^website_/, '').replace(/_/g, ' ');
+        const rawTool = ev.tool?.name || 'action';
+        const label = rawTool.replace(/^website_/, '').replace(/_/g, ' ');
         onStatus?.(`Running ${label}…`);
+        yield {
+          type: 'trace',
+          entry: {
+            id: ev.id || `tool-start-${ev.seq ?? ts}`,
+            kind: 'tool',
+            name: rawTool,
+            status: 'started',
+            timestamp: ts,
+          },
+        };
+      } else if (ev.type === 'tool.completed' || ev.type === 'tool.failed') {
+        const rawTool = ev.tool?.name || 'action';
+        yield {
+          type: 'trace',
+          entry: {
+            id: ev.id || `tool-end-${ev.seq ?? ts}`,
+            kind: 'tool',
+            name: rawTool,
+            status: ev.type === 'tool.failed' ? 'failed' : 'completed',
+            detail: ev.error || ev.resultPreview,
+            timestamp: ts,
+          },
+        };
       } else if (ev.type === 'agent.output.delta' && ev.visibility === 'user' && ev.delta) {
-        streamedAny = true;
         yield { type: 'delta', text: ev.delta };
       } else if (ev.type === 'turn.completed') {
         yield {
           type: 'completed',
           turnId: ev.turnId || ev.result?.turnId,
-          text: !streamedAny ? ev.result?.text : undefined,
+          text: ev.result?.text,
           presentation: ev.result?.presentation ?? null,
         };
       }
@@ -222,7 +317,8 @@ export async function submitAgentAction(
   apiKey: string,
   textModel: string,
   onStatus?: (statusText: string) => void,
-  onActionConfirm?: (items: ActionConfirmItem[]) => Promise<boolean>
+  onActionConfirm?: (items: ActionConfirmItem[]) => Promise<boolean>,
+  values?: Record<string, unknown>
 ): Promise<ActionReceipt[] | null> {
   if (!apiKey.trim()) {
     throw new Error('OpenRouter API key is not connected yet. Click "Connect OpenRouter" first.');
@@ -233,7 +329,11 @@ export async function submitAgentAction(
   }
   onStatus?.('Running selected action…');
   try {
-    return await engine.submitActions({ turnId, componentId });
+    return await engine.submitActions({
+      turnId,
+      componentId,
+      ...(values ? { values } : {}),
+    });
   } finally {
     onStatus?.('');
   }

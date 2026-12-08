@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { SettingsModal } from '../components/SettingsModal';
 import { SlideItem } from '../components/SlideItem';
 import { AgentAssistant } from '../components/AgentAssistant';
+import { MarkdownBlock } from '../components/AgentRichMessage';
 import { ActionRegistry } from '../public/runtime/actions.js';
 import { useCarousel } from '../services/useCarousel';
 import { CarouselProviderPort } from '../services/providerPort';
@@ -49,7 +50,7 @@ describe('N1: irreversible action confirmation gate', () => {
   });
 });
 
-describe('UI component regressions (N2, N3, R3-1, R3-2, R3-3, R3-4)', () => {
+describe('UI component regressions (N2, N3, R3-1..R3-4, R4-1..R4-10)', () => {
   let container: HTMLDivElement;
   let root: Root;
 
@@ -71,7 +72,7 @@ describe('UI component regressions (N2, N3, R3-1, R3-2, R3-3, R3-4)', () => {
     const props = {
       isOpen: true,
       initialApiKey: 'sk-or-test',
-      initialTextModel: 'google/gemini-2.5-flash',
+      initialTextModel: 'google/gemini-3.8-flash',
       initialImageModel: 'google/gemini-3.1-flash-image-preview',
       hasStoredKey: true,
       onValidateConfig: vi.fn(),
@@ -103,7 +104,6 @@ describe('UI component regressions (N2, N3, R3-1, R3-2, R3-3, R3-4)', () => {
     });
     expect(onForgetKey).toHaveBeenCalledTimes(1);
 
-    // Simulate parent updating initialApiKey='' & hasStoredKey=false while modal stays open
     act(() => {
       root.render(
         React.createElement(SettingsModal, {
@@ -155,6 +155,55 @@ describe('UI component regressions (N2, N3, R3-1, R3-2, R3-3, R3-4)', () => {
     expect(onUpdateLabels).toHaveBeenCalledWith('slide-1', ['Data Flow', 'Key Point']);
   });
 
+  it('R4-1: MarkdownBlock terminates on bare marker lines and every streaming prefix', () => {
+    const edgeCases = [
+      '- ',
+      '* ',
+      '1. ',
+      '## ',
+      '#',
+      'Intro\n- ',
+      'Plan:\n1. ',
+      '```\nunclosed',
+      '| A | B |\n',
+    ];
+
+    for (const sample of edgeCases) {
+      act(() => {
+        root.render(React.createElement(MarkdownBlock, { markdown: sample }));
+      });
+      expect(container.textContent).not.toBeNull();
+    }
+
+    const fullReply = [
+      '## Carousel Plan',
+      '',
+      'Here is your **summary** with *emphasis* and [OpenRouter](https://openrouter.ai):',
+      '',
+      '- Slide 1: Hook',
+      '- Slide 2: Diagram',
+      '',
+      '1. First step',
+      '2. Second step',
+      '',
+      '| Slide | Status |',
+      '| --- | --- |',
+      '| 1 | Passed |',
+      '',
+      '```json',
+      '{"ok": true}',
+      '```',
+    ].join('\n');
+
+    for (let k = 0; k <= fullReply.length; k++) {
+      act(() => {
+        root.render(React.createElement(MarkdownBlock, { markdown: fullReply.slice(0, k) }));
+      });
+    }
+    expect(container.querySelector('h4')?.textContent).toBe('Carousel Plan');
+    expect(container.querySelector('table')?.textContent).toContain('Passed');
+  });
+
   it('R3-1 & R3-3: AgentAssistant renders action/description/origin/cost, focuses Approve, restores focus, and declines on close', async () => {
     let confirmResult: boolean | undefined;
     const fakeStreamTurn = async function* (
@@ -184,7 +233,7 @@ describe('UI component regressions (N2, N3, R3-1, R3-2, R3-3, R3-4)', () => {
       root.render(
         React.createElement(AgentAssistant, {
           apiKey: 'sk-or-test',
-          textModel: 'google/gemini-2.5-flash',
+          textModel: 'google/gemini-3.8-flash',
           pendingSlideCount: 4,
           isSettingsOpen: false,
           onOpenSettings: vi.fn(),
@@ -193,7 +242,6 @@ describe('UI component regressions (N2, N3, R3-1, R3-2, R3-3, R3-4)', () => {
       );
     });
 
-    // Open drawer
     const launcher = container.querySelector('button[aria-label="Open CarouselGen Agent Assistant"]') as HTMLButtonElement;
     act(() => {
       launcher.click();
@@ -211,32 +259,28 @@ describe('UI component regressions (N2, N3, R3-1, R3-2, R3-3, R3-4)', () => {
       form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
 
-    // Input remains in focus while busy (uses readOnly, not disabled)
     expect(chatInput.disabled).toBe(false);
     expect(chatInput.readOnly).toBe(true);
 
-    // Confirmation dialog shows action, description, origin, and cost estimate (R3-1)
     const confirmDialog = container.querySelector('[role="alertdialog"]')!;
     expect(confirmDialog).toBeTruthy();
+    expect(confirmDialog.textContent).toContain('Confirm OpenRouter Action (Uses API Credits)');
     expect(confirmDialog.textContent).toContain('generate_all_slides');
     expect(confirmDialog.textContent).toContain('Start generating whiteboard drawings');
     expect(confirmDialog.textContent).toContain('https://handwritten-carousel.vercel.app');
     expect(confirmDialog.textContent).toContain('4 pending slides');
 
-    // Approve button receives keyboard focus (R3-3)
     const approveBtn = Array.from(confirmDialog.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Approve')
     )!;
     expect(document.activeElement).toBe(approveBtn);
 
-    // Approve and check focus returns to input
     await act(async () => {
       approveBtn.click();
     });
     expect(confirmResult).toBe(true);
     expect(document.activeElement).toBe(chatInput);
 
-    // Verify closing via X declines pending confirmation and Esc is ignored when isSettingsOpen=true
     let secondResult: boolean | undefined;
     const blockingStream = async function* (
       _msg: string,
@@ -255,7 +299,7 @@ describe('UI component regressions (N2, N3, R3-1, R3-2, R3-3, R3-4)', () => {
       root.render(
         React.createElement(AgentAssistant, {
           apiKey: 'sk-or-test',
-          textModel: 'google/gemini-2.5-flash',
+          textModel: 'google/gemini-3.8-flash',
           pendingSlideCount: 4,
           isSettingsOpen: true,
           onOpenSettings: vi.fn(),
@@ -264,7 +308,6 @@ describe('UI component regressions (N2, N3, R3-1, R3-2, R3-3, R3-4)', () => {
       );
     });
 
-    // Esc while Settings is open should not close AgentAssistant
     act(() => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
@@ -286,32 +329,77 @@ describe('UI component regressions (N2, N3, R3-1, R3-2, R3-3, R3-4)', () => {
     expect(container.querySelector('[role="region"]')).toBeNull();
   });
 
-  it('R3-2: AgentAssistant renders sanitised Markdown and CRUSE table/info/action components', async () => {
-    const fakeStreamTurn = async function* (): AsyncGenerator<AgentStreamEvent, void, unknown> {
+  it('R4-2, R4-3, R4-6 & R4-10: strips cruse-ui fences, renders form + unsupported fallback, shows non-paid title and trace log', async () => {
+    let releaseStream!: () => void;
+    const streamGate = new Promise<void>((resolve) => {
+      releaseStream = resolve;
+    });
+
+    const fakeStreamTurn = async function* (
+      _msg: string,
+      _key: string,
+      _model: string,
+      _onStatus?: (s: string) => void,
+      onActionConfirm?: (items: ActionConfirmItem[]) => Promise<boolean>
+    ): AsyncGenerator<AgentStreamEvent, void, unknown> {
+      yield {
+        type: 'trace',
+        entry: { id: 'tr-1', kind: 'tool', name: 'website_get_app_state', status: 'completed', detail: '{"ok":true}', timestamp: 1 },
+      };
+      yield { type: 'delta', text: 'Here is your plan.\n\n```cruse-ui\n{"version":1,' };
+      await streamGate;
+      await onActionConfirm?.([
+        {
+          action: 'set_carousel_inputs',
+          description: 'Update post text',
+          origin: 'https://handwritten-carousel.vercel.app',
+          effect: 'write',
+        },
+      ]);
       yield {
         type: 'completed',
         turnId: 'turn-cruse',
-        text: '**Summary** with [Safe Link](https://example.com) and <script>alert(1)</script>',
+        text: 'Clean summary with [Safe Link](https://example.com) and <script>alert(1)</script>',
         presentation: {
           version: 1,
           components: [
             { id: 'info-1', kind: 'info', fields: { Slides: 7, Ready: 'Yes' } },
             { id: 'tbl-1', kind: 'table', columns: ['Slide', 'Status'], rows: [['Hook', 'Passed']] },
-            { id: 'act-1', kind: 'action', action: 'https://handwritten-carousel.vercel.app/carouselgen#export_pdf', label: 'Export PDF Now' },
+            {
+              id: 'form-1',
+              kind: 'form',
+              title: 'Update Slide Target',
+              schema: {
+                properties: {
+                  brandingName: { type: 'string', title: 'Author Name', default: 'TD' },
+                },
+                required: ['brandingName'],
+              },
+              submit: {
+                label: 'Apply Branding',
+                actions: [
+                  {
+                    action: 'https://handwritten-carousel.vercel.app/carouselgen#set_carousel_inputs',
+                    inputs: { brandingName: 'brandingName' },
+                  },
+                ],
+              },
+            },
+            { id: 'chart-1', kind: 'chart', title: 'Progress' },
           ],
         },
       };
     };
 
     const fakeSubmitAction = vi.fn(async () => [
-      { action: 'https://handwritten-carousel.vercel.app/carouselgen#export_pdf', status: 'succeeded' },
+      { action: 'https://handwritten-carousel.vercel.app/carouselgen#set_carousel_inputs', status: 'succeeded' },
     ]);
 
     act(() => {
       root.render(
         React.createElement(AgentAssistant, {
           apiKey: 'sk-or-test',
-          textModel: 'google/gemini-2.5-flash',
+          textModel: 'google/gemini-3.8-flash',
           pendingSlideCount: 0,
           isSettingsOpen: false,
           onOpenSettings: vi.fn(),
@@ -333,31 +421,110 @@ describe('UI component regressions (N2, N3, R3-1, R3-2, R3-3, R3-4)', () => {
       container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
 
-    // Sanitised Markdown: bold rendered as <strong>, no <script> tag injected
-    expect(container.querySelector('strong')?.textContent).toBe('Summary');
+    // While streaming, raw ```cruse-ui fence is hidden (R4-2)
+    expect(container.textContent).toContain('Here is your plan.');
+    expect(container.textContent).not.toContain('cruse-ui');
+
+    // Trace log disclosure appears (R4-10)
+    const traceSummary = container.querySelector('details summary');
+    expect(traceSummary?.textContent).toContain('Agent Activity Log (1)');
+    expect(container.querySelector('details')?.textContent).toContain('website_get_app_state');
+
+    await act(async () => {
+      releaseStream();
+    });
+
+    // Non-paid confirmation title (R4-6)
+    const confirmDialog = container.querySelector('[role="alertdialog"]')!;
+    expect(confirmDialog.textContent).toContain('Confirm Workspace Action');
+    expect(confirmDialog.textContent).not.toContain('Uses API Credits');
+
+    const approveBtn = Array.from(confirmDialog.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Approve')
+    )!;
+    await act(async () => {
+      approveBtn.click();
+    });
+
+    // Completed cleaned text replaces raw streamed text, XSS-safe
+    expect(container.textContent).toContain('Clean summary');
+    expect(container.textContent).not.toContain('Here is your plan.');
     expect(container.querySelector('script')).toBeNull();
     expect(container.querySelector('a')?.getAttribute('href')).toBe('https://example.com/');
 
-    // CRUSE table & info rendered
+    // CRUSE table, info, form & unsupported fallback rendered (R4-3)
     expect(container.querySelector('table')?.textContent).toContain('Hook');
     expect(container.querySelector('dl')?.textContent).toContain('Slides:');
+    expect(container.textContent).toContain('unsupported “chart” widget');
 
-    // CRUSE action button invokes submitAction
-    const actionBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Export PDF Now')
+    const formInput = document.getElementById('cruse-form-form-1-brandingName') as HTMLInputElement;
+    expect(formInput).toBeTruthy();
+    await act(async () => {
+      setReactInputValue(formInput, 'Tamas');
+    });
+
+    const formSubmitBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Apply Branding')
     )!;
     await act(async () => {
-      actionBtn.click();
+      formSubmitBtn.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
+
     expect(fakeSubmitAction).toHaveBeenCalledWith(
       'turn-cruse',
-      'act-1',
+      'form-1',
       'sk-or-test',
-      'google/gemini-2.5-flash',
+      'google/gemini-3.8-flash',
       expect.any(Function),
-      expect.any(Function)
+      expect.any(Function),
+      { brandingName: 'Tamas' }
     );
-    expect(container.textContent).toContain('export_pdf: succeeded');
+    expect(container.textContent).toContain('set_carousel_inputs: succeeded');
+  });
+
+  it('R4-4: activating a quick-prompt button keeps focus on the button while busy', async () => {
+    let finishTurn!: () => void;
+    const blockingStream = async function* (): AsyncGenerator<AgentStreamEvent, void, unknown> {
+      await new Promise<void>((resolve) => {
+        finishTurn = resolve;
+      });
+      yield { type: 'completed', turnId: 't-busy', text: 'Done.' };
+    };
+
+    act(() => {
+      root.render(
+        React.createElement(AgentAssistant, {
+          apiKey: 'sk-or-test',
+          textModel: 'google/gemini-3.8-flash',
+          pendingSlideCount: 0,
+          isSettingsOpen: false,
+          onOpenSettings: vi.fn(),
+          streamTurn: blockingStream,
+        })
+      );
+    });
+
+    act(() => {
+      (container.querySelector('button[aria-label="Open CarouselGen Agent Assistant"]') as HTMLButtonElement).click();
+    });
+
+    const quickBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Check workspace state')
+    )!;
+
+    await act(async () => {
+      quickBtn.focus();
+      quickBtn.click();
+    });
+
+    expect(quickBtn.disabled).toBe(false);
+    expect(quickBtn.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(quickBtn);
+
+    await act(async () => {
+      finishTurn();
+    });
+    expect(quickBtn.getAttribute('aria-disabled')).toBe('false');
   });
 
   it('R3-4: useCarousel.runGenerateSlide refuses concurrent generation of the same slide', async () => {
@@ -381,7 +548,7 @@ describe('UI component regressions (N2, N3, R3-1, R3-2, R3-3, R3-4)', () => {
     const Harness: React.FC = () => {
       hookApi = useCarousel({
         apiKey: 'sk-or-test',
-        textModel: 'google/gemini-2.5-flash',
+        textModel: 'google/gemini-3.8-flash',
         imageModel: 'google/gemini-3.1-flash-image-preview',
         onRequireKey: vi.fn(),
         provider: fakeProvider,

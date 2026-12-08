@@ -14,7 +14,9 @@
   "agent": {
     "runtimeUrl": "/runtime/index.js",
     "sandboxWorkerUrl": "/runtime/sandbox-worker.js",
-    "maxActionTimeoutMs": 300000
+    "maxActionTimeoutMs": 300000,
+    "planActionTimeoutMs": 180000,
+    "generateSlideActionTimeoutMs": 300000
   },
   "carousel": {
     "minSlides": 7,

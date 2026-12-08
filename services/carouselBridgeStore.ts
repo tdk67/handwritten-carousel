@@ -7,23 +7,14 @@ import {
 import { CarouselAgentBridge, UserBranding } from '../types';
 import { generateSlideImage, planCarousel } from './openRouterClient';
 
-const clampActionTimeout = (ms: number): number =>
-  Math.max(100, Math.min(appConfig.agent.maxActionTimeoutMs, ms));
-
 export const bridgeConfig = Object.freeze({
   minSlides: appConfig.carousel.minSlides,
   maxSlides: appConfig.carousel.maxSlides,
   maxQaAttempts: appConfig.carousel.maxQaAttempts,
   imageAspectRatio: appConfig.carousel.imageAspectRatio,
   pdfDefaultFilename: appConfig.carousel.pdf.defaultFilename,
-  planActionTimeoutMs: clampActionTimeout(
-    appConfig.openRouter.requestTimeoutMs * (appConfig.openRouter.maxRetries + 1)
-  ),
-  generateSlideActionTimeoutMs: clampActionTimeout(
-    appConfig.carousel.maxQaAttempts *
-      (appConfig.openRouter.imageTimeoutMs +
-        appConfig.openRouter.requestTimeoutMs * (appConfig.openRouter.maxRetries + 1))
-  ),
+  planActionTimeoutMs: appConfig.agent.planActionTimeoutMs,
+  generateSlideActionTimeoutMs: appConfig.agent.generateSlideActionTimeoutMs,
 });
 
 export interface ReadinessStatus {
