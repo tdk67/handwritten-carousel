@@ -329,7 +329,9 @@ describe('UI component regressions (N2, N3, R3-1..R3-4, R4-1..R4-10)', () => {
     expect(container.querySelector('[role="region"]')).toBeNull();
   });
 
-  it('R4-2, R4-3, R4-6 & R4-10: strips cruse-ui fences, renders form + unsupported fallback, shows non-paid title and trace log', async () => {
+  it('R4-2, R4-3, R4-6, R4-10 & R5-1: strips cruse-ui fences, renders form + unsupported fallback, shows non-paid title and unique-key trace log', async () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
     let releaseStream!: () => void;
     const streamGate = new Promise<void>((resolve) => {
       releaseStream = resolve;
@@ -344,7 +346,11 @@ describe('UI component regressions (N2, N3, R3-1..R3-4, R4-1..R4-10)', () => {
     ): AsyncGenerator<AgentStreamEvent, void, unknown> {
       yield {
         type: 'trace',
-        entry: { id: 'tr-1', kind: 'tool', name: 'website_get_app_state', status: 'completed', detail: '{"ok":true}', timestamp: 1 },
+        entry: { id: 's12', kind: 'tool', name: 'website_get_app_state', status: 'started', timestamp: 1 },
+      };
+      yield {
+        type: 'trace',
+        entry: { id: 's12', kind: 'tool', name: 'website_get_app_state', status: 'completed', detail: '{"ok":true}', timestamp: 2 },
       };
       yield { type: 'delta', text: 'Here is your plan.\n\n```cruse-ui\n{"version":1,' };
       await streamGate;
@@ -425,10 +431,14 @@ describe('UI component regressions (N2, N3, R3-1..R3-4, R4-1..R4-10)', () => {
     expect(container.textContent).toContain('Here is your plan.');
     expect(container.textContent).not.toContain('cruse-ui');
 
-    // Trace log disclosure appears (R4-10)
+    // Trace log disclosure appears with shared span id entries and zero React duplicate-key warnings (R4-10, R5-1)
     const traceSummary = container.querySelector('details summary');
-    expect(traceSummary?.textContent).toContain('Agent Activity Log (1)');
+    expect(traceSummary?.textContent).toContain('Agent Activity Log (2)');
     expect(container.querySelector('details')?.textContent).toContain('website_get_app_state');
+    const duplicateKeyErrors = consoleErrorSpy.mock.calls.filter((args) =>
+      args.some((a) => typeof a === 'string' && a.includes('same key'))
+    );
+    expect(duplicateKeyErrors).toHaveLength(0);
 
     await act(async () => {
       releaseStream();
@@ -480,6 +490,9 @@ describe('UI component regressions (N2, N3, R3-1..R3-4, R4-1..R4-10)', () => {
       { brandingName: 'Tamas' }
     );
     expect(container.textContent).toContain('set_carousel_inputs: succeeded');
+    } finally {
+      consoleErrorSpy.mockRestore();
+    }
   });
 
   it('R4-4: activating a quick-prompt button keeps focus on the button while busy', async () => {

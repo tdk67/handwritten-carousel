@@ -254,17 +254,20 @@ export async function* streamAgentTurn(
     onStatus?.('Thinking…');
     for await (const ev of engine.streamTurn(userMessage)) {
       const ts = typeof ev.timestamp === 'number' ? ev.timestamp : Date.now();
-      if (ev.type === 'agent.started' && ev.source?.agent) {
-        if (ev.source.agent !== 'carousel_concierge') {
+      if ((ev.type === 'agent.started' || ev.type === 'agent.completed' || ev.type === 'agent.failed') && ev.source?.agent) {
+        if (ev.type === 'agent.started' && ev.source.agent !== 'carousel_concierge') {
           onStatus?.(`Consulting ${ev.source.agent.replace(/_/g, ' ')}…`);
         }
+        const agentStatus: AgentTraceEntry['status'] =
+          ev.type === 'agent.failed' ? 'failed' : ev.type === 'agent.completed' ? 'completed' : 'started';
         yield {
           type: 'trace',
           entry: {
-            id: ev.id || `agent-${ev.seq ?? ts}`,
+            id: ev.id ? `${ev.id}:${ev.type}` : `agent-${agentStatus}-${ev.seq ?? ts}`,
             kind: 'agent',
             name: ev.source.agent,
-            status: 'started',
+            status: agentStatus,
+            detail: ev.error,
             timestamp: ts,
           },
         };
@@ -275,7 +278,7 @@ export async function* streamAgentTurn(
         yield {
           type: 'trace',
           entry: {
-            id: ev.id || `tool-start-${ev.seq ?? ts}`,
+            id: ev.id ? `${ev.id}:${ev.type}` : `tool-start-${ev.seq ?? ts}`,
             kind: 'tool',
             name: rawTool,
             status: 'started',
@@ -287,7 +290,7 @@ export async function* streamAgentTurn(
         yield {
           type: 'trace',
           entry: {
-            id: ev.id || `tool-end-${ev.seq ?? ts}`,
+            id: ev.id ? `${ev.id}:${ev.type}` : `tool-end-${ev.seq ?? ts}`,
             kind: 'tool',
             name: rawTool,
             status: ev.type === 'tool.failed' ? 'failed' : 'completed',

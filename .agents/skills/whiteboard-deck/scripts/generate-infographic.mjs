@@ -369,24 +369,28 @@ function parseEnvFileForKey(filePath) {
 
 function loadApiKey(envFileArg) {
   if (process.env.OPENROUTER_API_KEY?.trim()) {
-    return process.env.OPENROUTER_API_KEY.trim();
+    return { key: process.env.OPENROUTER_API_KEY.trim(), source: 'process.env.OPENROUTER_API_KEY' };
   }
   if (typeof envFileArg === 'string' && envFileArg.trim()) {
-    const val = parseEnvFileForKey(path.resolve(envFileArg));
-    if (val) return val;
+    const resolvedEnv = path.resolve(envFileArg);
+    const val = parseEnvFileForKey(resolvedEnv);
+    if (val) return { key: val, source: resolvedEnv };
   }
 
   let dir = process.cwd();
   while (true) {
     for (const envName of ['.env.local', '.env']) {
-      const val = parseEnvFileForKey(path.join(dir, envName));
-      if (val) return val;
+      const candidate = path.join(dir, envName);
+      const val = parseEnvFileForKey(candidate);
+      if (val) return { key: val, source: candidate };
     }
+    const atProjectBoundary =
+      fs.existsSync(path.join(dir, '.git')) || fs.existsSync(path.join(dir, 'package.json'));
     const parent = path.dirname(dir);
-    if (parent === dir) break;
+    if (atProjectBoundary || parent === dir) break;
     dir = parent;
   }
-  return '';
+  return { key: '', source: '' };
 }
 
 function parseArgs(argv) {
@@ -427,7 +431,7 @@ async function imageUrlToBuffer(imageUrl) {
   return Buffer.from(await res.arrayBuffer());
 }
 
-function buildJobs(args, defaultAspectRatio) {
+export function buildJobs(args, defaultAspectRatio) {
   if (typeof args.manifest === 'string') {
     const manifestPath = path.resolve(args.manifest);
     const manifestDir = path.dirname(manifestPath);
@@ -452,8 +456,13 @@ function buildJobs(args, defaultAspectRatio) {
       if (!item?.filename || !item?.visualPrompt) {
         throw new Error(`Manifest item ${idx + 1} must specify "filename" and "visualPrompt".`);
       }
+      const outputPath = path.resolve(outputDir, String(item.filename));
+      const rel = path.relative(outputDir, outputPath);
+      if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+        throw new Error(`Manifest item ${idx + 1} filename escapes outputDir: "${item.filename}".`);
+      }
       return {
-        outputPath: path.resolve(outputDir, item.filename),
+        outputPath,
         visualPrompt: String(item.visualPrompt),
         textLabels: Array.isArray(item.textLabels) ? item.textLabels.map(String) : [],
         aspectRatio:
@@ -511,13 +520,15 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const configPath = typeof args.config === 'string' ? args.config : DEFAULT_CONFIG_PATH;
   const config = loadSkillConfig(configPath);
-  const apiKey = loadApiKey(args['env-file']);
+  const { key: apiKey, source: keySource } = loadApiKey(args['env-file']);
   if (!apiKey) {
     throw new Error(
-      'OPENROUTER_API_KEY is not set in environment, --env-file, or any parent .env.local/.env file.'
+      'OPENROUTER_API_KEY is not set in environment, --env-file, or current project .env.local/.env.'
     );
   }
+  console.error(`[whiteboard-deck] Loaded OPENROUTER_API_KEY from ${keySource}`);
 
+  const allowUnverifiedQa = Boolean(args['allow-unverified-qa']);
   const jobs = buildJobs(args, config.infographic.defaultAspectRatio);
   const results = [];
   let hadFailure = false;
@@ -536,6 +547,10 @@ async function main() {
       });
       const buf = await imageUrlToBuffer(res.imageUrl);
       fs.writeFileSync(job.outputPath, buf);
+      const qaFailed = job.textLabels.length > 0 && res.qaStatus !== 'passed' && !allowUnverifiedQa;
+      if (qaFailed) {
+        hadFailure = true;
+      }
       results.push({
         filename: path.basename(job.outputPath),
         outputPath: job.outputPath,

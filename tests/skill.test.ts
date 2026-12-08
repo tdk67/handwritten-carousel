@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   loadSkillConfig,
   buildWhiteboardPrompt,
+  buildJobs,
   generateInfographic,
 } from '../.agents/skills/whiteboard-deck/scripts/generate-infographic.mjs';
 
@@ -143,5 +144,29 @@ describe('whiteboard-deck standalone skill', () => {
     expect(res.qaStatus).toBe('failed');
     expect(res.attemptsUsed).toBe(3);
     expect(res.qaFeedback).toContain('Misspelled Flow');
+  });
+
+  it('keeps skill-local config models aligned with root config.json (W6-3)', () => {
+    const skillCfg = loadSkillConfig();
+    const rootCfg = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'config.json'), 'utf8'));
+    expect(skillCfg.openRouter.defaultTextModel).toBe(rootCfg.openRouter.defaultTextModel);
+    expect(skillCfg.openRouter.defaultImageModel).toBe(rootCfg.openRouter.defaultImageModel);
+  });
+
+  it('rejects manifest filenames that escape outputDir (N6-5)', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-manifest-'));
+    const manifestPath = path.join(tmpDir, 'manifest.json');
+    fs.writeFileSync(
+      manifestPath,
+      JSON.stringify({
+        outputDir: 'raw',
+        items: [{ filename: '../../escape.png', visualPrompt: 'Draw flow' }],
+      })
+    );
+    try {
+      expect(() => buildJobs({ manifest: manifestPath }, '16:9')).toThrow(/escapes outputDir/i);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

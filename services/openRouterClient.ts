@@ -1,8 +1,8 @@
 import { appConfig } from '../config';
 import { QaStatus, SlidePlan, UserBranding } from '../types';
-import { CarouselProviderPort, SlideGenerationResult, SlideImageOptions, ValidationResult } from './providerPort';
+import { CarouselProviderPort, SlideGenerationResult, ValidationResult } from './providerPort';
 
-export type { SlideGenerationResult, SlideImageOptions, ValidationResult } from './providerPort';
+export type { SlideGenerationResult, ValidationResult } from './providerPort';
 
 export function extractJSON(text: string): unknown {
   let cleanText = text.trim();
@@ -268,28 +268,12 @@ Return ONLY a valid JSON object matching this exact shape:
 function buildWhiteboardPrompt(
   visualPrompt: string,
   branding: UserBranding,
-  feedback: string,
-  transparentFriendly = false
+  feedback: string
 ): string {
   const brandLine =
     branding.name || branding.website
       ? `- In the bottom right corner of the whiteboard surface, neatly handwrite: "${[branding.name, branding.website].filter(Boolean).join(' · ')}".`
       : '- Leave the bottom right corner clean.';
-
-  if (transparentFriendly) {
-    return `A direct, flat, perfectly front-on straight camera view of a hand-drawn whiteboard infographic diagram on a pure, uniform, completely flat solid #FFFFFF pure-white background.
-The background must be 100% pure solid #FFFFFF white everywhere with zero drop shadows, zero vignette, zero paper grain, zero gray tint, zero borders or frames, zero office background, and generous pure-white margin around the entire diagram.
-
-On this pure #FFFFFF white surface is a neat, hand-drawn diagram and clear, readable handwritten text detailing the following content:
-${visualPrompt}
-
-${feedback ? `Correction instructions from previous attempt: ${feedback}\n` : ''}Style guidelines:
-- Everything is hand-drawn neatly using bold, high-contrast black, cobalt-blue, and vermilion-red dry-erase markers so every stroke stands out crisply against #FFFFFF white.
-- Use clean pastel-yellow or soft-pink highlighter accents only inside small key terms/badges, keeping all surrounding canvas pure #FFFFFF.
-- Simple, clean line-art icons and arrows showing flows with generous whitespace between elements.
-${brandLine}
-- Crisp, educational whiteboard infographic aesthetic optimized for clean white-background cutout.`;
-  }
 
   return `A direct, flat, perfectly front-on straight camera view of a clean, white whiteboard.
 The whiteboard fills the entire frame. No tilt, no perspective angles, no background office, no whiteboard stand, no markers on tray. Just the flat 2D surface of the board itself.
@@ -395,8 +379,7 @@ export async function generateSlideImage(
   apiKey: string,
   textModel: string,
   imageModel: string,
-  signal?: AbortSignal,
-  options?: SlideImageOptions
+  signal?: AbortSignal
 ): Promise<SlideGenerationResult> {
   if (!apiKey.trim()) {
     throw new Error('OpenRouter API key is missing. Set it in Settings first.');
@@ -406,8 +389,6 @@ export async function generateSlideImage(
   }
 
   const maxAttempts = appConfig.carousel.maxQaAttempts;
-  const aspectRatio = options?.aspectRatio?.trim() || appConfig.carousel.imageAspectRatio;
-  const transparentFriendly = Boolean(options?.transparentFriendly);
   let lastImageUrl = '';
   let lastFeedback = '';
   let qaStatus: QaStatus = 'skipped';
@@ -416,7 +397,7 @@ export async function generateSlideImage(
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     attemptsUsed = attempt;
-    const fullPrompt = buildWhiteboardPrompt(visualPrompt, branding, lastFeedback, transparentFriendly);
+    const fullPrompt = buildWhiteboardPrompt(visualPrompt, branding, lastFeedback);
 
     const imgResponse = await fetchWithTimeoutAndRetry(
       `${appConfig.openRouter.baseUrl}/images`,
@@ -426,7 +407,7 @@ export async function generateSlideImage(
         body: JSON.stringify({
           model: imageModel,
           prompt: fullPrompt,
-          aspect_ratio: aspectRatio,
+          aspect_ratio: appConfig.carousel.imageAspectRatio,
         }),
       },
       signal,

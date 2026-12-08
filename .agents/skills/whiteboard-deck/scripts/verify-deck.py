@@ -7,6 +7,7 @@ import functools
 import http.server
 import json
 import socketserver
+import sys
 import tempfile
 import threading
 from pathlib import Path
@@ -33,8 +34,13 @@ def launch_browser(pw):
     for channel in ("chrome", "msedge"):
         try:
             return pw.chromium.launch(channel=channel)
-        except Exception:
+        except Exception as exc:
+            print(
+                f"[verify-deck] Browser channel '{channel}' unavailable ({exc}); trying fallback.",
+                file=sys.stderr,
+            )
             continue
+    print("[verify-deck] Falling back to bundled Playwright Chromium.", file=sys.stderr)
     return pw.chromium.launch()
 
 
@@ -148,6 +154,7 @@ def check_viewport_scaling(page, width: int, height: int, save_path: Path | None
     rect = page.evaluate(
         """() => {
             const stage = document.getElementById('deckStage');
+            if (!stage) return null;
             const r = stage.getBoundingClientRect();
             return {
                 width: Math.round(r.width * 100) / 100,
@@ -156,6 +163,8 @@ def check_viewport_scaling(page, width: int, height: int, save_path: Path | None
             };
         }"""
     )
+    if rect is None:
+        raise RuntimeError("Missing #deckStage element in presentation.")
     if save_path is not None:
         page.screenshot(path=str(save_path))
     return {

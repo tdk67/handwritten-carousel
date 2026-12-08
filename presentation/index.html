@@ -806,7 +806,7 @@
 <body>
     <!-- Inline Edit Controls (Outside Stage) -->
     <div class="edit-hotzone" title="Hover or press E to edit text"></div>
-    <button class="edit-toggle" id="editToggle" title="Toggle inline editing (E)">Edit (E)</button>
+    <button class="edit-toggle" id="editToggle" aria-pressed="false" title="Toggle inline editing (E)">Edit (E)</button>
 
     <div class="deck-viewport">
         <main class="deck-stage" id="deckStage">
@@ -1248,7 +1248,7 @@
     <!-- Navigation Chrome Outside Stage -->
     <nav class="deck-controls" aria-label="Slide navigation">
         <button class="nav-btn" id="prevBtn" type="button" aria-label="Previous slide">&#8592;</button>
-        <span id="slideCounter">01 / 10</span>
+        <span id="slideCounter" aria-live="polite">01 / 10</span>
         <div class="progress-track" aria-hidden="true">
             <div class="progress-fill" id="progressFill"></div>
         </div>
@@ -1416,6 +1416,7 @@
                 const toggleBtn = document.getElementById('editToggle');
                 toggleBtn.classList.toggle('active', this.isActive);
                 toggleBtn.classList.toggle('show', this.isActive);
+                toggleBtn.setAttribute('aria-pressed', String(this.isActive));
                 toggleBtn.textContent = this.isActive ? 'Done (E)' : 'Edit (E)';
 
                 for (const { el } of this.getEditableNodes()) {

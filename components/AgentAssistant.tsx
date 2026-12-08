@@ -479,8 +479,8 @@ export const AgentAssistant: React.FC<AgentAssistantProps> = ({
                 Agent Activity Log ({traceEntries.length})
               </summary>
               <ul className="mt-1 max-h-24 overflow-y-auto space-y-0.5 pl-3 text-[11px] text-[var(--ink-soft)] border-l-2 border-current/30">
-                {traceEntries.map((entry) => (
-                  <li key={entry.id}>
+                {traceEntries.map((entry, idx) => (
+                  <li key={`${entry.id}:${entry.status}:${idx}`}>
                     <span className="font-mono font-semibold">{entry.name}</span> · {entry.status}
                     {entry.detail ? ` — ${entry.detail.slice(0, 80)}` : ''}
                   </li>

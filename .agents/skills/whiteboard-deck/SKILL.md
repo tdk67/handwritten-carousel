@@ -23,7 +23,7 @@ Topic / Post / Brief
 ## Prerequisites
 
 - **Node.js 22+**: Runs `<skill-dir>/scripts/generate-infographic.mjs` with zero external npm dependencies.
-- **`OPENROUTER_API_KEY`**: Provided via environment variable, `--env-file <path>`, or `.env.local` / `.env` in the current working directory or any parent directory (never hardcode or print keys).
+- **`OPENROUTER_API_KEY`**: Provided via environment variable, `--env-file <path>`, or `.env.local` / `.env` in the current project (search stops at the git root or `package.json`). Never hardcode or print keys.
 - **Operational Config**: `<skill-dir>/config.json` defines `openRouter.*` models/timeouts/retries and `infographic.*` defaults (validated fail-fast; pass `--config <path>` to override).
 - **Python 3**: Requires `Pillow`, `numpy`, and `playwright` (`pip install pillow numpy playwright`) plus a local Chrome/Edge/Chromium browser.
 - **Companion Skill**: Pair with `frontend-slides` (`npx skills add ...` or any compatible `frontend-slides` install) for Phase 2 style discovery and `viewport-base.css`.
@@ -77,7 +77,8 @@ Follow `frontend-slides` **Phase 2 (Show, Don't Tell)**: generate 3 distinct sin
    ```
    (Add `--invert-dark` if targeting a dark theme.)
 
-3. **Inspect every transparent PNG** before building the deck:
+3. **Verify Spelling QA & Inspect Every Transparent PNG** before building the deck:
+   - Confirm `qaStatus === "passed"` for every labeled infographic (by default, `generate-infographic.mjs` returns `ok: false` and exits non-zero if any labeled diagram fails or skips QA unless `--allow-unverified-qa` is passed).
    - Confirm `transparent_pct` is healthy (typically `35%–85%`).
    - Visually inspect each PNG to confirm all `textLabels` are spelled accurately and no background artifacts remain. Regenerate any flawed image individually.
 
@@ -106,7 +107,7 @@ python "<skill-dir>/scripts/verify-deck.py" \
   --pdf presentation/deck.pdf
 ```
 
-(When `--screenshots-dir` is omitted, `--pdf` captures frames in a temporary OS directory and cleans it up automatically.)
+(When `--screenshots-dir` is omitted, `--pdf` captures frames in a temporary OS directory and cleans it up automatically. Note: the exported PDF is built from raster `1920×1080` screenshots, so PDF text is not selectable or searchable; the HTML presentation remains text-selectable and keyboard-accessible.)
 
 Confirm:
 - `ok: true` (zero broken images, zero scroll/bounding-box overflow, valid `16:9` ratio at `1280×720` and `390×844`).

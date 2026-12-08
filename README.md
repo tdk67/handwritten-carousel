@@ -88,19 +88,45 @@ Click **Agent Assistant** (bottom-right) to drive the workspace in natural langu
 | `/llms.txt` & `/privacy.html` | Machine-readable site summary and client-side privacy policy |
 
 ### 3. Install the `whiteboard-deck` Agent Skill (`skills.sh`)
-This repository also ships a self-contained, cross-agent skill at [`.agents/skills/whiteboard-deck/`](./.agents/skills/whiteboard-deck/SKILL.md) that pairs spelling-verified transparent whiteboard infographics with `frontend-slides` `1920×1080` HTML presentations and PDF export:
+This repository also ships a self-contained, cross-agent skill at [`.agents/skills/whiteboard-deck/`](./.agents/skills/whiteboard-deck/SKILL.md) (**published on [`skills.sh`](https://www.skills.sh/tdk67/handwritten-carousel/whiteboard-deck)**). It **uses and extends the popular [`frontend-slides`](https://skills.sh/zarazhangrui/frontend-slides/frontend-slides) skill** (`1920×1080` animated single-file HTML presentations, which intentionally ships CSS/abstract shapes without illustrations) by adding CarouselGen-style Vision-QA-verified transparent whiteboard diagrams, halo-free alpha extraction, Playwright layout verification, and PDF export:
 
 ```bash
-# Install into your current project (Antigravity, Claude Code, Cursor, Codex, etc.)
-npx skills add tdk67/handwritten-carousel@whiteboard-deck
+# Install into your current project non-interactively (Antigravity, Claude Code, Cursor, Codex, etc.)
+npx skills add tdk67/handwritten-carousel@whiteboard-deck -y
 
 # Or install globally across projects
-npx skills add tdk67/handwritten-carousel --skill whiteboard-deck -g
+npx skills add tdk67/handwritten-carousel --skill whiteboard-deck -g -y
 ```
 
-Prerequisites for standalone skill usage: **Node.js 22+**, `OPENROUTER_API_KEY` (env or `.env`), **Python 3** (`pip install pillow numpy playwright`), and the companion `frontend-slides` skill. See [`presentation/index.html`](./presentation/index.html) for an example 10-slide deck generated with it.
+Prerequisites for standalone skill usage: **Node.js 22+**, `OPENROUTER_API_KEY` (env or `.env`), **Python 3** (`pip install pillow numpy playwright`), and the companion [`frontend-slides`](https://skills.sh/zarazhangrui/frontend-slides/frontend-slides) skill. See [`presentation/index.html`](./presentation/index.html) and [`presentation/carouselgen-presentation.pdf`](./presentation/carouselgen-presentation.pdf) for a 10-slide deck generated with it.
 
-### 4. Testing, Linting & Configuration
+### 4. Skill vs. Agentic Web App — When & Why to Use Each
+CarouselGen exposes an **Open Agentic Web (Profile 0.3)** surface directly in the browser, while `whiteboard-deck` brings the whiteboard pipeline into local coding agents:
+
+- **When the Agentic Web App works directly (no skill install):** Another Open Agentic Web / Neuro SAN site can call `/bridge/action-bridge.html` (`get_capabilities`, `plan_carousel`, `generate_slide_image`) with user consent, and browser-driving agents can read `/llms.txt` and drive the live UI using the visitor's `IndexedDB` OpenRouter key.
+- **Why CLI/desktop coding agents use the `whiteboard-deck` skill instead:** In [`agent-manifest.json`](./public/agent-manifest.json), `agent_mcp.available` is `false` because CarouselGen is a static client-side SPA with no backend MCP host—terminal agents (Claude Code, Cursor, Codex, Antigravity CLI) cannot mount a cross-origin `<iframe>` or read browser `IndexedDB` secrets over raw HTTP. The skill also lets agents read your local repository, generate transparent PNG cutouts, chain into `frontend-slides`, and write HTML/PDF files directly into your workspace.
+
+| Dimension | `whiteboard-deck` Skill | `CarouselGen` Agentic Web App |
+|---|---|---|
+| **Setup & Runtime** | `npx skills add` + Node 22+, Python (`Pillow`/`numpy`/`playwright`), `.env` key | **Zero install** — open the web app and connect an OpenRouter key in `IndexedDB` |
+| **Repo Context & Chaining** | Reads local code/docs, cuts transparent PNGs, and composes with `frontend-slides` | Browser-sandboxed; focused on interactive `3:4` LinkedIn carousels |
+| **Visual UX** | Agent-authored HTML/PDF output | Live visual workspace, editable slide cards, QA badges, one-click PDF |
+| **Consent & Secrets** | Uses local agent permissions and `.env` / environment key | Explicit `onActionConfirm` dialog showing origin, arguments, and credit cost |
+| **Agent Reach** | Works across 50+ coding agents via `skills.sh` | Works for in-page visitors, browser agents, and Neuro SAN peers |
+
+### 5. Related Skills on `skills.sh`
+If you are comparing presentation, whiteboard, and infographic skills in the `skills.sh` ecosystem:
+
+| Skill | Installs | Focus & Difference from `whiteboard-deck` |
+|---|---|---|
+| [`zarazhangrui/frontend-slides@frontend-slides`](https://skills.sh/zarazhangrui/frontend-slides/frontend-slides) | 1.4K | Animated `1920×1080` single-file HTML decks using CSS/abstract shapes (no generated illustrations). **`whiteboard-deck` uses and extends this skill.** |
+| [`jimliu/baoyu-skills@baoyu-slide-deck`](https://skills.sh/jimliu/baoyu-skills/baoyu-slide-deck) | 32.5K | Generates entire slides as flat raster images (`.pptx`/`.pdf`) rather than editable HTML + transparent diagram overlays. |
+| [`jimliu/baoyu-skills@baoyu-infographic`](https://skills.sh/jimliu/baoyu-skills/baoyu-infographic) | 34.4K | Standalone opaque raster infographics across layout × style matrices (not `frontend-slides` decks with transparent cutouts). |
+| [`anthropics/skills@pptx`](https://skills.sh/anthropics/skills/pptx) | 273.3K | Programmatic PowerPoint (`.pptx`) authoring and editing. |
+| [`slidevjs/slidev@slidev`](https://skills.sh/slidevjs/slidev/slidev) | 14.7K | Markdown-to-Slidev developer presentation framework. |
+| [`iart-ai/explainer-video-skills@whiteboard-animation`](https://skills.sh/iart-ai/explainer-video-skills/whiteboard-animation) | 5.6K | Whiteboard-doodle explainer videos rather than interactive HTML slide decks. |
+
+### 6. Testing, Linting & Configuration
 All operational defaults (OpenRouter base URL, default models, `7–9` slide bounds, `3` QA attempts, request/action timeouts including `planActionTimeoutMs` and `generateSlideActionTimeoutMs`, agent runtime URLs, and PDF dimensions) live in [`config.json`](./config.json) and are validated at startup by [`config.ts`](./config.ts).
 
 ```bash
@@ -123,9 +149,11 @@ npm run smoke:deploy   # Verify live production endpoints, CSP, and CORS headers
   - Storyboard planning (`plan_carousel`): 1 chat/vision completion.
   - Per slide (`generate_slide`): 1–3 image generation calls (`/images`) + 1–3 vision QA calls (`/chat/completions`). Paid `/images` POSTs never retry on `5xx`, timeouts, or network errors (only HTTP `429` rate limits).
   - Full deck (`generate_all_slides`, 7–9 slides): 7–27 image calls + 7–27 vision QA calls depending on QA pass rate.
-- **Latency & Browser Memory:**
+- **Latency, Timeouts & Browser Memory:**
   - `generate_all_slides` runs sequentially to stay within OpenRouter rate limits (~20–60 s per slide; ~2–8 min for a full 7–9 slide carousel).
+  - If an in-page or bridge agent action (`plan_carousel` or `generate_slide`) exceeds its action timeout (`180 s` / `300 s`), the runtime reports an `"unknown"` outcome while the underlying browser OpenRouter call may still complete in the background; poll `get_app_state` before retrying.
   - Generated slide images and uploaded screenshots are held in browser memory until PDF export.
+  - Exported PDFs (both CarouselGen's `3:4` carousel PDF and `whiteboard-deck`'s `16:9` PDF) are composed of raster images, so PDF text is not selectable or searchable; the HTML deck remains text-selectable and keyboard-accessible.
 
 ---
 
