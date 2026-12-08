@@ -15,6 +15,11 @@ export interface ValidationResult {
   error?: string;
 }
 
+export interface SlideImageOptions {
+  aspectRatio?: string;
+  transparentFriendly?: boolean;
+}
+
 export interface CarouselProviderPort {
   planCarousel: (
     postText: string,
@@ -31,7 +36,8 @@ export interface CarouselProviderPort {
     apiKey: string,
     textModel: string,
     imageModel: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    options?: SlideImageOptions
   ) => Promise<SlideGenerationResult>;
   validateConfig: (
     apiKey: string,

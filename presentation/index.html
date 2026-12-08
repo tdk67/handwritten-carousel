@@ -1,0 +1,1472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CarouselGen — Open Agentic Whiteboard Carousels &amp; Whiteboard Deck</title>
+
+    <!-- Fonts: Fraunces (Display), Plus Jakarta Sans (Body), Shantell Sans (Handwritten Accent), JetBrains Mono (Endpoints) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,800&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Shantell+Sans:wght@500;600&display=swap">
+
+    <style>
+        /* ===========================================
+           THEME CUSTOM PROPERTIES — DRAFTING STUDIO EDITORIAL
+           =========================================== */
+        :root {
+            --stage-bg: #14161B;
+            --slide-bg: #F6F2E9;
+            --bg-paper: #F6F2E9;
+            --bg-panel: #ECE7DA;
+            --bg-tint-blue: #E8EEF9;
+            --bg-tint-coral: #F9EAE6;
+            --ink: #17191E;
+            --ink-muted: #4D5360;
+            --cobalt: #2B5CE6;
+            --cobalt-soft: rgba(43, 92, 230, 0.10);
+            --vermilion: #D94A32;
+            --highlight: #FFE875;
+            --border-hairline: rgba(23, 25, 30, 0.14);
+
+            --font-display: 'Fraunces', Georgia, serif;
+            --font-body: 'Plus Jakarta Sans', sans-serif;
+            --font-hand: 'Shantell Sans', cursive;
+            --font-mono: 'JetBrains Mono', monospace;
+
+            --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+            --duration-normal: 0.55s;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        /* ===========================================
+           FIXED 16:9 STAGE: MANDATORY BASE STYLES (viewport-base.css)
+           =========================================== */
+
+        /* 1. Lock the browser viewport */
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            overflow: hidden;
+            background: var(--stage-bg, #000);
+        }
+
+        /* 2. Full-window deck viewport */
+        .deck-viewport {
+            position: fixed;
+            inset: 0;
+            overflow: hidden;
+            background: var(--stage-bg, #000);
+        }
+
+        /* 3. Fixed 16:9 design canvas.
+           JavaScript sets transform: translate(...) scale(...). */
+        .deck-stage {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 1920px;
+            height: 1080px;
+            overflow: hidden;
+            transform-origin: 0 0;
+            background: var(--slide-bg, #fff);
+        }
+
+        /* 4. Slides stack inside the fixed stage.
+           Content must be laid out at 1920x1080, not reflowed per device. */
+        .slide {
+            position: absolute;
+            inset: 0;
+            width: 1920px;
+            height: 1080px;
+            overflow: hidden;
+            display: block;
+            visibility: hidden;
+            opacity: 0;
+            pointer-events: none;
+            background: var(--slide-bg, #fff);
+        }
+
+        .slide.active,
+        .slide.visible {
+            visibility: visible;
+            opacity: 1;
+            pointer-events: auto;
+            z-index: 1;
+        }
+
+        /* 5. Keep media inside authored slide bounds */
+        img,
+        video,
+        canvas,
+        svg {
+            max-width: 100%;
+            max-height: 100%;
+        }
+
+        /* 6. Presentation chrome stays outside the slide design system */
+        .deck-controls {
+            position: fixed;
+            left: 50%;
+            bottom: 22px;
+            transform: translateX(-50%);
+            z-index: 1000;
+        }
+
+        /* 7. Print one fixed-size slide per page */
+        @media print {
+            html,
+            body {
+                width: 1920px;
+                height: auto;
+                overflow: visible;
+                background: #fff;
+            }
+
+            .deck-viewport {
+                position: static;
+                overflow: visible;
+                background: #fff;
+            }
+
+            .deck-stage {
+                position: static;
+                width: auto;
+                height: auto;
+                transform: none !important;
+                background: none;
+            }
+
+            .slide {
+                position: relative;
+                display: block !important;
+                visibility: visible !important;
+                opacity: 1 !important;
+                pointer-events: auto !important;
+                width: 1920px;
+                height: 1080px;
+                break-after: page;
+                page-break-after: always;
+            }
+
+            .slide:last-child {
+                break-after: auto;
+                page-break-after: auto;
+            }
+
+            .deck-controls {
+                display: none !important;
+            }
+        }
+
+        /* 8. Reduced motion */
+        @media (prefers-reduced-motion: reduce) {
+            *,
+            *::before,
+            *::after {
+                animation-duration: 0.01ms !important;
+                transition-duration: 0.2s !important;
+            }
+        }
+
+        /* ===========================================
+           DRAFTING CANVAS & EDITORIAL TYPOGRAPHY
+           =========================================== */
+        .slide {
+            font-family: var(--font-body);
+            color: var(--ink);
+            background-color: var(--bg-paper);
+            background-image:
+                radial-gradient(circle at 86% 14%, rgba(43, 92, 230, 0.07) 0%, transparent 42%),
+                radial-gradient(circle at 14% 88%, rgba(217, 74, 50, 0.06) 0%, transparent 40%),
+                radial-gradient(rgba(43, 92, 230, 0.12) 1.5px, transparent 1.5px);
+            background-size: 100% 100%, 100% 100%, 36px 36px;
+        }
+
+        .slide-inner {
+            width: 1920px;
+            height: 1080px;
+            padding: 72px 96px 88px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            position: relative;
+        }
+
+        /* Header Bar Inside Each Slide */
+        .slide-meta {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-bottom: 18px;
+            border-bottom: 1.5px solid var(--border-hairline);
+        }
+
+        .eyebrow {
+            font-family: var(--font-mono);
+            font-size: 19px;
+            font-weight: 500;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            color: var(--cobalt);
+            display: inline-flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .eyebrow::before {
+            content: '';
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--vermilion);
+            display: inline-block;
+        }
+
+        .slide-tag {
+            font-family: var(--font-mono);
+            font-size: 18px;
+            color: var(--ink-muted);
+            letter-spacing: 0.06em;
+        }
+
+        .slide-footer {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-top: 18px;
+            border-top: 1.5px solid var(--border-hairline);
+            font-size: 20px;
+            color: var(--ink-muted);
+        }
+
+        .hand-note {
+            font-family: var(--font-hand);
+            color: var(--cobalt);
+            font-size: 26px;
+        }
+
+        .highlight-mark {
+            background: linear-gradient(180deg, transparent 54%, var(--highlight) 54%, var(--highlight) 92%, transparent 92%);
+            padding: 0 6px;
+        }
+
+        h1, h2 {
+            font-family: var(--font-display);
+            font-weight: 800;
+            letter-spacing: -0.025em;
+            line-height: 1.06;
+            color: var(--ink);
+        }
+
+        h1 { font-size: 118px; }
+        h2 { font-size: 64px; }
+
+        .lead {
+            font-size: 32px;
+            line-height: 1.4;
+            color: var(--ink-muted);
+            font-weight: 500;
+        }
+
+        code {
+            font-family: var(--font-mono);
+            font-size: 0.86em;
+            background: rgba(43, 92, 230, 0.09);
+            color: #1D43B8;
+            padding: 3px 10px;
+            border-radius: 6px;
+        }
+
+        /* ===========================================
+           ANIMATIONS (.slide.visible .reveal)
+           =========================================== */
+        .reveal {
+            opacity: 0;
+            transform: translateY(26px);
+            transition: opacity var(--duration-normal) var(--ease-out-expo),
+                        transform var(--duration-normal) var(--ease-out-expo);
+        }
+
+        .slide.visible .reveal {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .d1 { transition-delay: 0.06s; }
+        .d2 { transition-delay: 0.14s; }
+        .d3 { transition-delay: 0.22s; }
+        .d4 { transition-delay: 0.30s; }
+        .d5 { transition-delay: 0.38s; }
+
+        /* ===========================================
+           SLIDE 1: TITLE SLIDE
+           =========================================== */
+        .hero-body {
+            display: grid;
+            grid-template-columns: 1.25fr 0.75fr;
+            gap: 64px;
+            align-items: center;
+            flex: 1;
+        }
+
+        .hero-kicker {
+            display: inline-block;
+            font-family: var(--font-hand);
+            font-size: 30px;
+            color: var(--vermilion);
+            margin-bottom: 18px;
+        }
+
+        .hero-sub {
+            margin-top: 28px;
+            font-size: 36px;
+            line-height: 1.38;
+            color: var(--ink-muted);
+            max-width: 900px;
+        }
+
+        .badge-strip {
+            margin-top: 44px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px;
+        }
+
+        .pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px 22px;
+            border-radius: 999px;
+            font-size: 21px;
+            font-weight: 600;
+            background: var(--bg-panel);
+            border: 1.5px solid var(--border-hairline);
+        }
+
+        .pill.accent {
+            background: var(--bg-tint-blue);
+            border-color: rgba(43, 92, 230, 0.32);
+            color: #1D43B8;
+        }
+
+        .hero-card {
+            background: var(--bg-panel);
+            border: 2px solid var(--ink);
+            border-radius: 24px;
+            padding: 44px;
+            box-shadow: 12px 12px 0 var(--cobalt);
+            display: flex;
+            flex-direction: column;
+            gap: 28px;
+        }
+
+        .hero-stat-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            border-bottom: 1.5px dashed rgba(23, 25, 30, 0.2);
+            padding-bottom: 18px;
+        }
+
+        .hero-stat-row:last-child {
+            border-bottom: none;
+            padding-bottom: 0;
+        }
+
+        .stat-num {
+            font-family: var(--font-display);
+            font-size: 46px;
+            font-weight: 800;
+            color: var(--cobalt);
+        }
+
+        .stat-label {
+            font-size: 24px;
+            font-weight: 600;
+            color: var(--ink);
+        }
+
+        /* ===========================================
+           SLIDE 2: 3 PROBLEM CARDS
+           =========================================== */
+        .section-head {
+            margin-top: 12px;
+            margin-bottom: 36px;
+        }
+
+        .section-head .lead {
+            margin-top: 14px;
+        }
+
+        .cards-3 {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 36px;
+            flex: 1;
+            align-items: stretch;
+        }
+
+        .draft-card {
+            background: var(--bg-panel);
+            border: 2px solid var(--ink);
+            border-radius: 22px;
+            padding: 44px 38px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            box-shadow: 8px 8px 0 rgba(23, 25, 30, 0.12);
+        }
+
+        .draft-card.tint-blue { background: var(--bg-tint-blue); }
+        .draft-card.tint-coral { background: var(--bg-tint-coral); }
+
+        .card-num {
+            font-family: var(--font-mono);
+            font-size: 22px;
+            font-weight: 500;
+            color: var(--vermilion);
+            margin-bottom: 18px;
+        }
+
+        .draft-card h3 {
+            font-family: var(--font-display);
+            font-size: 40px;
+            line-height: 1.15;
+            margin-bottom: 20px;
+        }
+
+        .draft-card p {
+            font-size: 26px;
+            line-height: 1.48;
+            color: var(--ink-muted);
+        }
+
+        .punchline {
+            margin-top: 32px;
+            font-family: var(--font-hand);
+            font-size: 32px;
+            color: var(--cobalt);
+        }
+
+        /* ===========================================
+           SPLIT TEXT + TRANSPARENT INFOGRAPHIC LAYOUT (SLIDES 3, 7, 9)
+           =========================================== */
+        .split-diagram {
+            display: grid;
+            grid-template-columns: 0.84fr 1.16fr;
+            gap: 54px;
+            flex: 1;
+            align-items: center;
+            min-height: 0;
+        }
+
+        .rail-steps {
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        .rail-item {
+            background: var(--bg-panel);
+            border-left: 6px solid var(--cobalt);
+            border-radius: 0 16px 16px 0;
+            padding: 24px 28px;
+        }
+
+        .rail-item.coral {
+            border-left-color: var(--vermilion);
+        }
+
+        .rail-item h3 {
+            font-size: 28px;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+
+        .rail-item p {
+            font-size: 22px;
+            line-height: 1.42;
+            color: var(--ink-muted);
+        }
+
+        /* Transparent Infographic Surface — Tinted Drafting Panel (NO white box) */
+        .diagram-panel {
+            background: var(--bg-panel);
+            border: 2px dashed rgba(23, 25, 30, 0.25);
+            border-radius: 26px;
+            padding: 34px;
+            height: 680px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        .diagram-panel.tint-blue {
+            background: var(--bg-tint-blue);
+        }
+
+        .diagram-panel img {
+            max-width: 100%;
+            max-height: 100%;
+            width: auto;
+            height: auto;
+            object-fit: contain;
+        }
+
+        /* ===========================================
+           SLIDE 4: TWO-COLUMN CAPABILITIES & BYOK TRUST
+           =========================================== */
+        .two-col {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 44px;
+            flex: 1;
+            align-items: stretch;
+        }
+
+        .col-panel {
+            background: var(--bg-panel);
+            border: 2px solid var(--ink);
+            border-radius: 24px;
+            padding: 46px 44px;
+            display: flex;
+            flex-direction: column;
+            gap: 28px;
+        }
+
+        .col-panel.blue {
+            background: var(--bg-tint-blue);
+        }
+
+        .col-panel h3 {
+            font-family: var(--font-display);
+            font-size: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .bullet-list {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 26px;
+        }
+
+        .bullet-list li {
+            padding-left: 34px;
+            position: relative;
+        }
+
+        .bullet-list li::before {
+            content: '→';
+            position: absolute;
+            left: 0;
+            top: 2px;
+            font-weight: 700;
+            color: var(--cobalt);
+            font-size: 24px;
+        }
+
+        .bullet-list strong {
+            display: block;
+            font-size: 27px;
+            margin-bottom: 6px;
+        }
+
+        .bullet-list span {
+            font-size: 23px;
+            line-height: 1.42;
+            color: var(--ink-muted);
+        }
+
+        /* ===========================================
+           WIDE TRANSPARENT INFOGRAPHIC SLIDES (SLIDES 5, 8)
+           =========================================== */
+        .wide-diagram-wrap {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--bg-tint-blue);
+            border: 2px dashed rgba(43, 92, 230, 0.30);
+            border-radius: 26px;
+            padding: 32px 44px;
+            min-height: 0;
+        }
+
+        .wide-diagram-wrap.warm {
+            background: var(--bg-panel);
+            border-color: rgba(23, 25, 30, 0.24);
+        }
+
+        .wide-diagram-wrap img {
+            max-width: 100%;
+            max-height: 550px;
+            width: auto;
+            height: auto;
+            object-fit: contain;
+        }
+
+        .takeaway-bar {
+            margin-top: 22px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 14px 18px;
+            font-size: 23px;
+            line-height: 1.4;
+            font-weight: 600;
+            color: var(--ink);
+        }
+
+        .status-chip {
+            font-family: var(--font-mono);
+            font-size: 18px;
+            padding: 6px 14px;
+            border-radius: 8px;
+            background: var(--highlight);
+            border: 1.5px solid var(--ink);
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        /* ===========================================
+           SLIDE 6: OPEN AGENTIC WEB PILLARS
+           =========================================== */
+        .oaw-thesis {
+            background: var(--bg-tint-blue);
+            border: 2px solid var(--cobalt);
+            border-radius: 20px;
+            padding: 28px 36px;
+            font-size: 31px;
+            line-height: 1.4;
+            font-weight: 600;
+            margin-bottom: 34px;
+        }
+
+        /* ===========================================
+           SLIDE 10: CLOSING ACTION TILES
+           =========================================== */
+        .closing-hero {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 44px;
+        }
+
+        .closing-hero h2 {
+            font-size: 86px;
+            max-width: 1300px;
+        }
+
+        .action-tiles {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 34px;
+        }
+
+        .action-tile {
+            background: var(--bg-panel);
+            border: 2px solid var(--ink);
+            border-radius: 22px;
+            padding: 36px;
+            box-shadow: 8px 8px 0 var(--cobalt);
+        }
+
+        .action-tile.coral {
+            box-shadow: 8px 8px 0 var(--vermilion);
+        }
+
+        .action-tile h3 {
+            font-family: var(--font-display);
+            font-size: 34px;
+            margin-bottom: 14px;
+        }
+
+        .action-tile p {
+            font-size: 23px;
+            line-height: 1.45;
+            color: var(--ink-muted);
+        }
+
+        /* ===========================================
+           OUT-OF-STAGE NAVIGATION & INLINE EDITOR CHROME
+           =========================================== */
+        .deck-controls {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            background: rgba(20, 22, 27, 0.88);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            padding: 8px 18px;
+            border-radius: 999px;
+            color: #F6F2E9;
+            font-family: var(--font-mono);
+            font-size: 14px;
+        }
+
+        .nav-btn {
+            background: transparent;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            color: #F6F2E9;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 15px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .nav-btn:hover {
+            background: rgba(255, 255, 255, 0.14);
+        }
+
+        #slideCounter {
+            white-space: nowrap;
+        }
+
+        .progress-track {
+            width: min(140px, 24vw);
+            min-width: 64px;
+            height: 5px;
+            background: rgba(255, 255, 255, 0.18);
+            border-radius: 999px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            width: 10%;
+            background: #6B94FF;
+            transition: width 0.25s ease;
+        }
+
+        /* Inline Editing Hotzone (JS-driven 400ms grace period) */
+        .edit-hotzone {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 80px;
+            height: 80px;
+            z-index: 10000;
+            cursor: pointer;
+        }
+
+        .edit-toggle {
+            position: fixed;
+            top: 18px;
+            left: 18px;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.25s ease;
+            z-index: 10001;
+            background: rgba(20, 22, 27, 0.9);
+            color: #F6F2E9;
+            border: 1px solid rgba(255, 255, 255, 0.24);
+            border-radius: 999px;
+            padding: 8px 16px;
+            font-family: var(--font-mono);
+            font-size: 13px;
+            cursor: pointer;
+        }
+
+        .edit-toggle.show,
+        .edit-toggle.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .edit-toggle.active {
+            background: var(--cobalt);
+            border-color: #fff;
+        }
+
+        [contenteditable="true"] {
+            outline: 2px dashed var(--cobalt);
+            outline-offset: 4px;
+            border-radius: 6px;
+        }
+    </style>
+</head>
+<body>
+    <!-- Inline Edit Controls (Outside Stage) -->
+    <div class="edit-hotzone" title="Hover or press E to edit text"></div>
+    <button class="edit-toggle" id="editToggle" title="Toggle inline editing (E)">Edit (E)</button>
+
+    <div class="deck-viewport">
+        <main class="deck-stage" id="deckStage">
+
+            <!-- === SLIDE 1: TITLE (TEXT) === -->
+            <section class="slide active" aria-label="Slide 1: CarouselGen Title">
+                <div class="slide-inner">
+                    <div class="slide-meta">
+                        <span class="eyebrow">Open Agentic Web · Profile 0.3</span>
+                        <span class="slide-tag">01 / 10</span>
+                    </div>
+
+                    <div class="hero-body">
+                        <div>
+                            <span class="hero-kicker reveal d1">Handwritten Carousel Genius</span>
+                            <h1 class="reveal d2"><span class="highlight-mark">CarouselGen</span></h1>
+                            <p class="hero-sub reveal d3">
+                                Turn dense posts and screenshots into spelling-verified whiteboard carousels — operated by humans or AI agents.
+                            </p>
+                            <div class="badge-strip reveal d4">
+                                <span class="pill accent">React 19 Client SPA</span>
+                                <span class="pill">BYOK OpenRouter</span>
+                                <span class="pill">3x Vision Spelling QA</span>
+                                <span class="pill">MIT · Tamas Deak</span>
+                            </div>
+                        </div>
+
+                        <div class="hero-card reveal d5">
+                            <div class="hero-stat-row">
+                                <span class="stat-label">Whiteboard Storyboard</span>
+                                <span class="stat-num">7–9</span>
+                            </div>
+                            <div class="hero-stat-row">
+                                <span class="stat-label">Vision QA Retries</span>
+                                <span class="stat-num">3x</span>
+                            </div>
+                            <div class="hero-stat-row">
+                                <span class="stat-label">In-Page Agent Tools</span>
+                                <span class="stat-num">9</span>
+                            </div>
+                            <div class="hero-stat-row">
+                                <span class="stat-label">Server-Side Key Storage</span>
+                                <span class="stat-num">0</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="slide-footer">
+                        <span>handwritten-carousel.vercel.app</span>
+                        <span class="hand-note">Zero backend. Pure client-side + Open Agentic Web.</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- === SLIDE 2: THE PROBLEM (TEXT) === -->
+            <section class="slide" aria-label="Slide 2: Why Whiteboard Carousels Fail">
+                <div class="slide-inner">
+                    <div class="slide-meta">
+                        <span class="eyebrow">The Problem</span>
+                        <span class="slide-tag">02 / 10</span>
+                    </div>
+
+                    <div class="section-head">
+                        <h2 class="reveal d1">Why Visual Decks Stall Before Publishing</h2>
+                        <p class="lead reveal d2">Creators, educators, and AI agents all hit the same three friction points.</p>
+                    </div>
+
+                    <div class="cards-3">
+                        <article class="draft-card reveal d2">
+                            <div>
+                                <div class="card-num">01 / TIME</div>
+                                <h3>Manual Sketching Is Slow</h3>
+                                <p>Turning a dense LinkedIn post into 7–9 coherent visual frames takes hours of layout and drawing.</p>
+                            </div>
+                            <span class="hand-note">Too slow to ship weekly</span>
+                        </article>
+
+                        <article class="draft-card tint-coral reveal d3">
+                            <div>
+                                <div class="card-num">02 / QUALITY</div>
+                                <h3>AI Text Breaks Easily</h3>
+                                <p>Image models frequently scramble technical terms, acronyms, and labels unless checked automatically.</p>
+                            </div>
+                            <span class="hand-note">Garbled labels kill trust</span>
+                        </article>
+
+                        <article class="draft-card tint-blue reveal d4">
+                            <div>
+                                <div class="card-num">03 / ACCESS</div>
+                                <h3>Walled-Off Web Apps</h3>
+                                <p>Traditional SPAs hide workflows behind clicks—blocking AI agents from planning, editing, or exporting.</p>
+                            </div>
+                            <span class="hand-note">Humans click; agents guess</span>
+                        </article>
+                    </div>
+
+                    <div class="punchline reveal d5">CarouselGen solves all three with one verified client-side workflow.</div>
+
+                    <div class="slide-footer">
+                        <span>CarouselGen Overview</span>
+                        <span>Problem Statement</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- === SLIDE 3: HOW CAROUSELGEN WORKS (INFOGRAPHIC #1) === -->
+            <section class="slide" aria-label="Slide 3: CarouselGen End-to-End Pipeline">
+                <div class="slide-inner">
+                    <div class="slide-meta">
+                        <span class="eyebrow">Core Workflow · Infographic 01</span>
+                        <span class="slide-tag">03 / 10</span>
+                    </div>
+
+                    <div class="section-head">
+                        <h2 class="reveal d1">From Post to LinkedIn PDF in One Flow</h2>
+                    </div>
+
+                    <div class="split-diagram">
+                        <div class="rail-steps">
+                            <div class="rail-item reveal d2">
+                                <h3>1. Plan the Storyboard</h3>
+                                <p>Paste post text + optional screenshots (up to 5 MB) to generate a validated 7–9 slide plan with exact <code>textLabels</code>.</p>
+                            </div>
+                            <div class="rail-item coral reveal d3">
+                                <h3>2. Sketch + Verify Spelling</h3>
+                                <p>Edit any prompt or label, then sketch <code>3:4</code> whiteboards with up to 3 automatic Vision QA passes.</p>
+                            </div>
+                            <div class="rail-item reveal d4">
+                                <h3>3. Compile Client-Side PDF</h3>
+                                <p>Lazy-load <code>jspdf</code> to export finished or partial decks directly into LinkedIn-ready <code>800×1066</code> PDFs.</p>
+                            </div>
+                        </div>
+
+                        <div class="diagram-panel reveal d3">
+                            <img src="assets/infographic-01-pipeline.png" alt="Handwritten whiteboard diagram showing the 5-step CarouselGen flow from Post + Screenshots to 7-9 Slide Plan, Whiteboard Sketch, Vision QA, and LinkedIn PDF">
+                        </div>
+                    </div>
+
+                    <div class="slide-footer">
+                        <span>services/useCarousel.ts · services/openRouterClient.ts</span>
+                        <span class="hand-note">Transparent PNG rendered directly over warm paper</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- === SLIDE 4: CAPABILITIES & BYOK TRUST (TEXT) === -->
+            <section class="slide" aria-label="Slide 4: Capabilities and BYOK Security">
+                <div class="slide-inner">
+                    <div class="slide-meta">
+                        <span class="eyebrow">Architecture &amp; Trust</span>
+                        <span class="slide-tag">04 / 10</span>
+                    </div>
+
+                    <div class="section-head">
+                        <h2 class="reveal d1">Full Creative Control. Zero Backend Secrets.</h2>
+                        <p class="lead reveal d2">Built on a hexagonal <code>CarouselProviderPort</code> with strict browser-local BYOK isolation.</p>
+                    </div>
+
+                    <div class="two-col">
+                        <div class="col-panel blue reveal d2">
+                            <h3>Workspace Control <span>UX</span></h3>
+                            <ul class="bullet-list">
+                                <li>
+                                    <strong>Editable Prompts &amp; Targets</strong>
+                                    <span>Refine any slide's <code>visualPrompt</code> and comma-separated spelling labels before sketching.</span>
+                                </li>
+                                <li>
+                                    <strong>Concurrency &amp; Abort Guards</strong>
+                                    <span>Per-slide locks prevent duplicate paid calls; <code>AbortController</code> cancels runs cleanly.</span>
+                                </li>
+                                <li>
+                                    <strong>429-Only Paid Image Retries</strong>
+                                    <span>Never retries paid <code>/images</code> POSTs on 5xx or timeouts—protecting your OpenRouter credits.</span>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <div class="col-panel reveal d3">
+                            <h3>BYOK Threat Model <span>Security</span></h3>
+                            <ul class="bullet-list">
+                                <li>
+                                    <strong>IndexedDB-Only Key Storage</strong>
+                                    <span>Keys live in browser-local <code>CarouselGenStore</code> with one-click <em>Forget Stored Key</em>.</span>
+                                </li>
+                                <li>
+                                    <strong>Zero Leakage Surface</strong>
+                                    <span>Never sent to static hosting, never logged, and never exposed in <code>get_capabilities</code> or prompts.</span>
+                                </li>
+                                <li>
+                                    <strong>Self-Hosted Assets &amp; Strict CSP</strong>
+                                    <span>Bundled <code>@fontsource</code> fonts with <code>script-src 'self'</code> and <code>font-src 'self'</code> in Vercel headers.</span>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <div class="slide-footer">
+                        <span>keyStore.ts · config.json · vercel.json</span>
+                        <span>BYOK Architecture</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- === SLIDE 5: VISION SPELLING QA LOOP (INFOGRAPHIC #2) === -->
+            <section class="slide" aria-label="Slide 5: 3-Attempt Vision Spelling QA Loop">
+                <div class="slide-inner">
+                    <div class="slide-meta">
+                        <span class="eyebrow">Quality Assurance · Infographic 02</span>
+                        <span class="slide-tag">05 / 10</span>
+                    </div>
+
+                    <div class="section-head">
+                        <h2 class="reveal d1">Spelling Verified — Automatically</h2>
+                        <p class="lead reveal d2">Every generated whiteboard is checked word-for-word against your exact <code>textLabels</code>.</p>
+                    </div>
+
+                    <div class="wide-diagram-wrap reveal d3">
+                        <img src="assets/infographic-02-vision-qa.png" alt="Handwritten flowchart of the 3-attempt Vision Spelling QA loop from Draw Slide to Vision QA Check, Typos decision diamond, QA Passed, and Retry loop">
+                    </div>
+
+                    <div class="takeaway-bar reveal d4">
+                        <span class="status-chip">passed</span>
+                        <span class="status-chip">failed</span>
+                        <span class="status-chip">skipped</span>
+                        <span>Explicit per-slide QA badges keep errors transparent—never silently marked clean if QA fails.</span>
+                    </div>
+
+                    <div class="slide-footer">
+                        <span>runSpellingQaCheck() · maxQaAttempts = 3</span>
+                        <span class="hand-note">Self-correcting feedback prompt on every retry</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- === SLIDE 6: OPEN AGENTIC WEB CONCEPT (TEXT) === -->
+            <section class="slide" aria-label="Slide 6: What Is the Open Agentic Web">
+                <div class="slide-inner">
+                    <div class="slide-meta">
+                        <span class="eyebrow">Concept · Open Agentic Web</span>
+                        <span class="slide-tag">06 / 10</span>
+                    </div>
+
+                    <div class="section-head">
+                        <h2 class="reveal d1">What Is the Open Agentic Web?</h2>
+                    </div>
+
+                    <div class="oaw-thesis reveal d2">
+                        Websites publish <span class="highlight-mark">machine-readable manifests, typed actions, and explicit consent boundaries</span> so AI agents collaborate safely without brittle DOM scraping.
+                    </div>
+
+                    <div class="cards-3">
+                        <article class="draft-card tint-blue reveal d3">
+                            <div>
+                                <div class="card-num">PILLAR 01</div>
+                                <h3>Discoverable</h3>
+                                <p>Standard root endpoints advertise what the site does, which agents it hosts, and how tools are invoked.</p>
+                            </div>
+                            <code>/agent-manifest.json · /llms.txt</code>
+                        </article>
+
+                        <article class="draft-card reveal d4">
+                            <div>
+                                <div class="card-num">PILLAR 02</div>
+                                <h3>Executable</h3>
+                                <p>Structured JSON-Schema actions call the exact same domain store as the human UI—never fake UI clicks.</p>
+                            </div>
+                            <code>/site-actions.js · /bridge/</code>
+                        </article>
+
+                        <article class="draft-card tint-coral reveal d5">
+                            <div>
+                                <div class="card-num">PILLAR 03</div>
+                                <h3>Consent-Gated</h3>
+                                <p>Costly or irreversible actions pause for user confirmation showing action, origin, arguments, and credit cost.</p>
+                            </div>
+                            <code>onActionConfirm()</code>
+                        </article>
+                    </div>
+
+                    <div class="slide-footer">
+                        <span>Open Agentic Web Profile 0.3</span>
+                        <span class="hand-note">From passive web pages to verifiable agentic surfaces</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- === SLIDE 7: CONFORMING TO PROFILE 0.3 (INFOGRAPHIC #3) === -->
+            <section class="slide" aria-label="Slide 7: Conforming CarouselGen to Profile 0.3">
+                <div class="slide-inner">
+                    <div class="slide-meta">
+                        <span class="eyebrow">Conformance · Infographic 03</span>
+                        <span class="slide-tag">07 / 10</span>
+                    </div>
+
+                    <div class="section-head">
+                        <h2 class="reveal d1">How CarouselGen Conforms to Profile 0.3</h2>
+                    </div>
+
+                    <div class="split-diagram">
+                        <div class="rail-steps">
+                            <div class="rail-item reveal d2">
+                                <h3>Manifest &amp; Summary</h3>
+                                <p>Added <code>/agent-manifest.json</code>, <code>/llms.txt</code>, and <code>/.well-known/nsdeploy-agent.json</code> checked by <code>check:network</code>.</p>
+                            </div>
+                            <div class="rail-item reveal d3">
+                                <h3>Neuro SAN Agent Network</h3>
+                                <p>Authored <code>carouselgen.hocon</code> compiling a 2-agent flow: <code>carousel_concierge</code> → <code>storyboard_specialist</code>.</p>
+                            </div>
+                            <div class="rail-item coral reveal d4">
+                                <h3>Shared Bridge Bundle</h3>
+                                <p>Compiled <code>carouselBridgeStore.ts</code> into <code>carousel-bridge-store.js</code> so external bridges share <code>config.json</code> &amp; QA.</p>
+                            </div>
+                            <div class="rail-item reveal d5">
+                                <h3>Split CSP &amp; CORS Headers</h3>
+                                <p>Kept <code>frame-ancestors 'self'</code> on app pages while opening CORS + <code>frame-ancestors *</code> on <code>/bridge/*</code>.</p>
+                            </div>
+                        </div>
+
+                        <div class="diagram-panel tint-blue reveal d3">
+                            <img src="assets/infographic-03-oaw-conformance.png" alt="4-tier vertical diagram showing Profile 0.3 conformance layers: Discovery, Neuro SAN, Shared Bridge Store, and CSP + CORS">
+                        </div>
+                    </div>
+
+                    <div class="slide-footer">
+                        <span>agentic/carouselgen.hocon · scripts/build-bridge.mjs · vercel.json</span>
+                        <span>Zero duplicated business logic</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- === SLIDE 8: HOW AGENTS USE CAROUSELGEN (INFOGRAPHIC #4) === -->
+            <section class="slide" aria-label="Slide 8: How Agents Use CarouselGen">
+                <div class="slide-inner">
+                    <div class="slide-meta">
+                        <span class="eyebrow">Agent Integration · Infographic 04</span>
+                        <span class="slide-tag">08 / 10</span>
+                    </div>
+
+                    <div class="section-head">
+                        <h2 class="reveal d1">Two Ways Agents Operate CarouselGen</h2>
+                        <p class="lead reveal d2">Both in-page and cross-origin agents run on the visitor's own OpenRouter key with explicit approval.</p>
+                    </div>
+
+                    <div class="wide-diagram-wrap warm reveal d3">
+                        <img src="assets/infographic-04-agent-paths.png" alt="Two-lane architecture diagram showing In-Page Agent via site-actions.js and External Agent via Action Bridge converging into User Consent and OpenRouter BYOK">
+                    </div>
+
+                    <div class="takeaway-bar reveal d4">
+                        <span class="status-chip">In-Page</span>
+                        <span><code>get_app_state</code>, <code>set_carousel_inputs</code>, <code>plan_carousel</code>, <code>generate_slide</code>, <code>export_pdf</code></span>
+                        <span class="status-chip">Bridge</span>
+                        <span><code>get_capabilities</code>, <code>plan_carousel</code>, <code>generate_slide_image</code></span>
+                    </div>
+
+                    <div class="slide-footer">
+                        <span>public/site-actions.js · public/bridge/action-bridge.html</span>
+                        <span class="hand-note">Costly actions always show arguments &amp; call count before running</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- === SLIDE 9: CAROUSELGEN + FRONTEND SLIDES (INFOGRAPHIC #5) === -->
+            <section class="slide" aria-label="Slide 9: Combined Whiteboard Deck Skill">
+                <div class="slide-inner">
+                    <div class="slide-meta">
+                        <span class="eyebrow">New Skill · Infographic 05</span>
+                        <span class="slide-tag">09 / 10</span>
+                    </div>
+
+                    <div class="section-head">
+                        <h2 class="reveal d1">CarouselGen + <code>frontend-slides</code></h2>
+                    </div>
+
+                    <div class="split-diagram">
+                        <div class="rail-steps">
+                            <div class="rail-item reveal d2">
+                                <h3>Why Combine Them?</h3>
+                                <p><code>frontend-slides</code> builds crisp <code>1920×1080</code> animated HTML decks—without illustrations. CarouselGen adds hand-drawn, spelling-verified diagrams.</p>
+                            </div>
+                            <div class="rail-item coral reveal d3">
+                                <h3>Halo-Free Transparency</h3>
+                                <p><code>generate-infographic.mjs</code> renders on pure <code>#FFFFFF</code>; <code>make-transparent.py</code> extracts crisp RGBA cutouts that blend onto any slide canvas.</p>
+                            </div>
+                            <div class="rail-item reveal d4">
+                                <h3>One Interactive + PDF Output</h3>
+                                <p><code>verify-deck.py</code> checks overflow, broken images, and 16:9 scaling via Playwright—then compiles a multi-page PDF.</p>
+                            </div>
+                        </div>
+
+                        <div class="diagram-panel reveal d3">
+                            <img src="assets/infographic-05-combined-skill.png" alt="Convergence diagram showing CarouselGen Transparent PNG and frontend-slides 16:9 merging into whiteboard-deck to produce HTML Deck + PDF">
+                        </div>
+                    </div>
+
+                    <div class="slide-footer">
+                        <span>.agents/skills/whiteboard-deck/SKILL.md</span>
+                        <span class="hand-note">You are viewing the first deck built with this skill</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- === SLIDE 10: CLOSING (TEXT) === -->
+            <section class="slide" aria-label="Slide 10: Closing and Next Steps">
+                <div class="slide-inner">
+                    <div class="slide-meta">
+                        <span class="eyebrow">Summary &amp; Next Steps</span>
+                        <span class="slide-tag">10 / 10</span>
+                    </div>
+
+                    <div class="closing-hero">
+                        <h2 class="reveal d1">One Verified Core.<br><span class="highlight-mark">Every Visual Format.</span></h2>
+
+                        <div class="action-tiles">
+                            <div class="action-tile reveal d2">
+                                <h3>Try CarouselGen</h3>
+                                <p>Connect your OpenRouter key at <strong>handwritten-carousel.vercel.app</strong> and test both the UI and Agent Assistant.</p>
+                            </div>
+                            <div class="action-tile coral reveal d3">
+                                <h3>Use <code>whiteboard-deck</code></h3>
+                                <p>Generate transparent <code>4:3</code> / <code>16:9</code> whiteboard diagrams and embed them directly in <code>frontend-slides</code> HTML decks.</p>
+                            </div>
+                            <div class="action-tile reveal d4">
+                                <h3>Up Next</h3>
+                                <p>Add per-slide PNG downloads and a selectable <code>3:4</code> vs <code>16:9</code> aspect ratio toggle inside the CarouselGen web UI.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="slide-footer">
+                        <span>Built by Tamas Deak · MIT License</span>
+                        <span class="hand-note">Press E to edit text · Arrow keys / Space to navigate</span>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- Navigation Chrome Outside Stage -->
+    <nav class="deck-controls" aria-label="Slide navigation">
+        <button class="nav-btn" id="prevBtn" type="button" aria-label="Previous slide">&#8592;</button>
+        <span id="slideCounter">01 / 10</span>
+        <div class="progress-track" aria-hidden="true">
+            <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <button class="nav-btn" id="nextBtn" type="button" aria-label="Next slide">&#8594;</button>
+    </nav>
+
+    <script>
+        /* ===========================================
+           SLIDE PRESENTATION CONTROLLER
+           =========================================== */
+        class SlidePresentation {
+            constructor() {
+                this.slides = Array.from(document.querySelectorAll('.slide'));
+                this.stage = document.getElementById('deckStage');
+                this.counter = document.getElementById('slideCounter');
+                this.progressFill = document.getElementById('progressFill');
+                this.currentSlide = 0;
+                this.wheelLockUntil = 0;
+                this.touchStartX = 0;
+                this.touchStartY = 0;
+
+                this.setupStageScale();
+                this.setupKeyboardNav();
+                this.setupButtonNav();
+                this.setupTouchNav();
+                this.setupWheelNav();
+                this.showSlide(0);
+            }
+
+            setupStageScale() {
+                const scale = () => {
+                    const factor = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+                    const x = (window.innerWidth - 1920 * factor) / 2;
+                    const y = (window.innerHeight - 1080 * factor) / 2;
+                    this.stage.style.transform = `translate(${x}px, ${y}px) scale(${factor})`;
+                };
+                scale();
+                window.addEventListener('resize', scale);
+            }
+
+            setupKeyboardNav() {
+                document.addEventListener('keydown', (e) => {
+                    if (e.target && e.target.getAttribute && e.target.getAttribute('contenteditable') === 'true') {
+                        return;
+                    }
+                    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+                        e.preventDefault();
+                        this.next();
+                    } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+                        e.preventDefault();
+                        this.prev();
+                    } else if (e.key === 'Home') {
+                        e.preventDefault();
+                        this.showSlide(0);
+                    } else if (e.key === 'End') {
+                        e.preventDefault();
+                        this.showSlide(this.slides.length - 1);
+                    }
+                });
+            }
+
+            setupButtonNav() {
+                document.getElementById('prevBtn').addEventListener('click', () => this.prev());
+                document.getElementById('nextBtn').addEventListener('click', () => this.next());
+            }
+
+            setupTouchNav() {
+                window.addEventListener('touchstart', (e) => {
+                    if (!e.touches[0]) return;
+                    this.touchStartX = e.touches[0].clientX;
+                    this.touchStartY = e.touches[0].clientY;
+                }, { passive: true });
+
+                window.addEventListener('touchend', (e) => {
+                    if (!e.changedTouches[0]) return;
+                    const dx = e.changedTouches[0].clientX - this.touchStartX;
+                    const dy = e.changedTouches[0].clientY - this.touchStartY;
+                    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy)) {
+                        if (dx < 0) this.next();
+                        else this.prev();
+                    }
+                }, { passive: true });
+            }
+
+            setupWheelNav() {
+                window.addEventListener('wheel', (e) => {
+                    const now = Date.now();
+                    if (now < this.wheelLockUntil || Math.abs(e.deltaY) < 24) return;
+                    this.wheelLockUntil = now + 450;
+                    if (e.deltaY > 0) this.next();
+                    else this.prev();
+                }, { passive: true });
+            }
+
+            next() {
+                if (this.currentSlide < this.slides.length - 1) {
+                    this.showSlide(this.currentSlide + 1);
+                }
+            }
+
+            prev() {
+                if (this.currentSlide > 0) {
+                    this.showSlide(this.currentSlide - 1);
+                }
+            }
+
+            showSlide(index) {
+                this.currentSlide = Math.max(0, Math.min(index, this.slides.length - 1));
+                this.slides.forEach((slide, i) => {
+                    slide.classList.toggle('active', i === this.currentSlide);
+                    slide.classList.toggle('visible', i === this.currentSlide);
+                });
+                const total = this.slides.length;
+                const currentLabel = String(this.currentSlide + 1).padStart(2, '0');
+                const totalLabel = String(total).padStart(2, '0');
+                this.counter.textContent = `${currentLabel} / ${totalLabel}`;
+                this.progressFill.style.width = `${((this.currentSlide + 1) / total) * 100}%`;
+            }
+        }
+
+        /* ===========================================
+           INLINE EDITING CONTROLLER (400ms HOTZONE)
+           =========================================== */
+        class InlineEditor {
+            constructor() {
+                this.isActive = false;
+                this.storageKey = `whiteboard-deck-edits:${window.location.pathname}`;
+                this.editableSelector = 'h1, h2, h3, p, span.hero-kicker, span.hand-note, span.punchline, li strong, li span';
+                this.restoreEdits();
+                this.bindHotzone();
+            }
+
+            getEditableNodes() {
+                return Array.from(document.querySelectorAll('.slide')).flatMap((slide, sIdx) =>
+                    Array.from(slide.querySelectorAll(this.editableSelector)).map((el, eIdx) => ({
+                        el,
+                        key: `${sIdx}:${eIdx}`,
+                    }))
+                );
+            }
+
+            restoreEdits() {
+                try {
+                    const saved = JSON.parse(localStorage.getItem(this.storageKey) || '{}');
+                    for (const { el, key } of this.getEditableNodes()) {
+                        if (typeof saved[key] === 'string') {
+                            el.innerHTML = saved[key];
+                        }
+                    }
+                } catch {
+                    // Ignore malformed localStorage entries
+                }
+            }
+
+            saveEdits() {
+                const payload = {};
+                for (const { el, key } of this.getEditableNodes()) {
+                    payload[key] = el.innerHTML;
+                }
+                localStorage.setItem(this.storageKey, JSON.stringify(payload));
+            }
+
+            toggleEditMode() {
+                this.isActive = !this.isActive;
+                const toggleBtn = document.getElementById('editToggle');
+                toggleBtn.classList.toggle('active', this.isActive);
+                toggleBtn.classList.toggle('show', this.isActive);
+                toggleBtn.textContent = this.isActive ? 'Done (E)' : 'Edit (E)';
+
+                for (const { el } of this.getEditableNodes()) {
+                    el.setAttribute('contenteditable', this.isActive ? 'true' : 'false');
+                    if (this.isActive && !el.dataset.editBound) {
+                        el.dataset.editBound = '1';
+                        el.addEventListener('input', () => this.saveEdits());
+                    }
+                }
+                if (!this.isActive) {
+                    this.saveEdits();
+                }
+            }
+
+            bindHotzone() {
+                const hotzone = document.querySelector('.edit-hotzone');
+                const editToggle = document.getElementById('editToggle');
+                let hideTimeout = null;
+
+                editToggle.addEventListener('click', () => this.toggleEditMode());
+                hotzone.addEventListener('click', () => this.toggleEditMode());
+
+                hotzone.addEventListener('mouseenter', () => {
+                    clearTimeout(hideTimeout);
+                    editToggle.classList.add('show');
+                });
+                hotzone.addEventListener('mouseleave', () => {
+                    hideTimeout = setTimeout(() => {
+                        if (!this.isActive) editToggle.classList.remove('show');
+                    }, 400);
+                });
+                editToggle.addEventListener('mouseenter', () => clearTimeout(hideTimeout));
+                editToggle.addEventListener('mouseleave', () => {
+                    hideTimeout = setTimeout(() => {
+                        if (!this.isActive) editToggle.classList.remove('show');
+                    }, 400);
+                });
+
+                document.addEventListener('keydown', (e) => {
+                    if ((e.key === 'e' || e.key === 'E') && e.target.getAttribute('contenteditable') !== 'true') {
+                        this.toggleEditMode();
+                    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+                        e.preventDefault();
+                        this.saveEdits();
+                    }
+                });
+            }
+        }
+
+        new SlidePresentation();
+        new InlineEditor();
+    </script>
+</body>
+</html>

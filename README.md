@@ -87,7 +87,20 @@ Click **Agent Assistant** (bottom-right) to drive the workspace in natural langu
 | `/bridge/action-bridge.html` | Cross-origin iframe bridge exposing `get_capabilities` and consent-gated `plan_carousel` / `generate_slide_image` |
 | `/llms.txt` & `/privacy.html` | Machine-readable site summary and client-side privacy policy |
 
-### 3. Testing, Linting & Configuration
+### 3. Install the `whiteboard-deck` Agent Skill (`skills.sh`)
+This repository also ships a self-contained, cross-agent skill at [`.agents/skills/whiteboard-deck/`](./.agents/skills/whiteboard-deck/SKILL.md) that pairs spelling-verified transparent whiteboard infographics with `frontend-slides` `1920×1080` HTML presentations and PDF export:
+
+```bash
+# Install into your current project (Antigravity, Claude Code, Cursor, Codex, etc.)
+npx skills add tdk67/handwritten-carousel@whiteboard-deck
+
+# Or install globally across projects
+npx skills add tdk67/handwritten-carousel --skill whiteboard-deck -g
+```
+
+Prerequisites for standalone skill usage: **Node.js 22+**, `OPENROUTER_API_KEY` (env or `.env`), **Python 3** (`pip install pillow numpy playwright`), and the companion `frontend-slides` skill. See [`presentation/index.html`](./presentation/index.html) for an example 10-slide deck generated with it.
+
+### 4. Testing, Linting & Configuration
 All operational defaults (OpenRouter base URL, default models, `7–9` slide bounds, `3` QA attempts, request/action timeouts including `planActionTimeoutMs` and `generateSlideActionTimeoutMs`, agent runtime URLs, and PDF dimensions) live in [`config.json`](./config.json) and are validated at startup by [`config.ts`](./config.ts).
 
 ```bash
@@ -118,8 +131,8 @@ npm run smoke:deploy   # Verify live production endpoints, CSP, and CORS headers
 
 ## TODO / Roadmap
 
-- [ ] **Combined `frontend-slides` + `CarouselGen` Skill (`whiteboard-deck`)**: Chain `CarouselGen`'s spelling-verified handwritten diagrams with `frontend-slides` `1920×1080` animated HTML presentations.
-- [ ] **HTML-to-PDF Export**: Convert combined HTML slide decks into multi-page PDFs so every workflow produces a LinkedIn-ready PDF.
+- [x] **Combined `frontend-slides` + `CarouselGen` Skill (`whiteboard-deck`)**: Chain `CarouselGen`'s spelling-verified transparent whiteboard diagrams with `frontend-slides` `1920×1080` animated HTML presentations ([`.agents/skills/whiteboard-deck/`](./.agents/skills/whiteboard-deck/SKILL.md); sample deck in [`presentation/`](./presentation/index.html)).
+- [x] **HTML-to-PDF Export**: Convert combined `1920×1080` HTML slide decks into multi-page PDFs via [`verify-deck.py`](./.agents/skills/whiteboard-deck/scripts/verify-deck.py).
 - [ ] **Per-Slide PNG Export & Aspect Ratio Selector**: Add individual PNG downloads and selectable `3:4` vs. `16:9` / `4:3` aspect ratios in [`config.json`](./config.json).
 
 ---

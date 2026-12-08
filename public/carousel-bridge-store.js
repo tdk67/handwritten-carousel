@@ -340,8 +340,23 @@ Create ${minSlides}-${maxSlides} educational slides based on this.`
   const parsed = extractJSON(content);
   return validateCarouselPlan(parsed);
 }
-function buildWhiteboardPrompt(visualPrompt, branding, feedback) {
+function buildWhiteboardPrompt(visualPrompt, branding, feedback, transparentFriendly = false) {
   const brandLine = branding.name || branding.website ? `- In the bottom right corner of the whiteboard surface, neatly handwrite: "${[branding.name, branding.website].filter(Boolean).join(" · ")}".` : "- Leave the bottom right corner clean.";
+  if (transparentFriendly) {
+    return `A direct, flat, perfectly front-on straight camera view of a hand-drawn whiteboard infographic diagram on a pure, uniform, completely flat solid #FFFFFF pure-white background.
+The background must be 100% pure solid #FFFFFF white everywhere with zero drop shadows, zero vignette, zero paper grain, zero gray tint, zero borders or frames, zero office background, and generous pure-white margin around the entire diagram.
+
+On this pure #FFFFFF white surface is a neat, hand-drawn diagram and clear, readable handwritten text detailing the following content:
+${visualPrompt}
+
+${feedback ? `Correction instructions from previous attempt: ${feedback}
+` : ""}Style guidelines:
+- Everything is hand-drawn neatly using bold, high-contrast black, cobalt-blue, and vermilion-red dry-erase markers so every stroke stands out crisply against #FFFFFF white.
+- Use clean pastel-yellow or soft-pink highlighter accents only inside small key terms/badges, keeping all surrounding canvas pure #FFFFFF.
+- Simple, clean line-art icons and arrows showing flows with generous whitespace between elements.
+${brandLine}
+- Crisp, educational whiteboard infographic aesthetic optimized for clean white-background cutout.`;
+  }
   return `A direct, flat, perfectly front-on straight camera view of a clean, white whiteboard.
 The whiteboard fills the entire frame. No tilt, no perspective angles, no background office, no whiteboard stand, no markers on tray. Just the flat 2D surface of the board itself.
 
@@ -426,8 +441,8 @@ Return ONLY a raw JSON object:
     };
   }
 }
-async function generateSlideImage(visualPrompt, branding, textLabels, apiKey, textModel, imageModel, signal) {
-  var _a;
+async function generateSlideImage(visualPrompt, branding, textLabels, apiKey, textModel, imageModel, signal, options) {
+  var _a, _b;
   if (!apiKey.trim()) {
     throw new Error("OpenRouter API key is missing. Set it in Settings first.");
   }
@@ -435,6 +450,8 @@ async function generateSlideImage(visualPrompt, branding, textLabels, apiKey, te
     throw new Error("Image model is not configured in Settings.");
   }
   const maxAttempts = appConfig.carousel.maxQaAttempts;
+  const aspectRatio = ((_a = options == null ? void 0 : options.aspectRatio) == null ? void 0 : _a.trim()) || appConfig.carousel.imageAspectRatio;
+  const transparentFriendly = Boolean(options == null ? void 0 : options.transparentFriendly);
   let lastImageUrl = "";
   let lastFeedback = "";
   let qaStatus = "skipped";
@@ -442,7 +459,7 @@ async function generateSlideImage(visualPrompt, branding, textLabels, apiKey, te
   let attemptsUsed = 0;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     attemptsUsed = attempt;
-    const fullPrompt = buildWhiteboardPrompt(visualPrompt, branding, lastFeedback);
+    const fullPrompt = buildWhiteboardPrompt(visualPrompt, branding, lastFeedback, transparentFriendly);
     const imgResponse = await fetchWithTimeoutAndRetry(
       `${appConfig.openRouter.baseUrl}/images`,
       {
@@ -451,7 +468,7 @@ async function generateSlideImage(visualPrompt, branding, textLabels, apiKey, te
         body: JSON.stringify({
           model: imageModel,
           prompt: fullPrompt,
-          aspect_ratio: appConfig.carousel.imageAspectRatio
+          aspect_ratio: aspectRatio
         })
       },
       signal,
@@ -470,7 +487,7 @@ async function generateSlideImage(visualPrompt, branding, textLabels, apiKey, te
     if (imgData == null ? void 0 : imgData.error) {
       throw new Error(imgData.error.message || "OpenRouter Image API error.");
     }
-    const item = (_a = imgData == null ? void 0 : imgData.data) == null ? void 0 : _a[0];
+    const item = (_b = imgData == null ? void 0 : imgData.data) == null ? void 0 : _b[0];
     if (!item || typeof item !== "object") {
       throw new Error("No image was returned in the OpenRouter response.");
     }

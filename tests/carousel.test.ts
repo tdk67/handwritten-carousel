@@ -108,6 +108,41 @@ describe('generateSlideImage QA loop and retry policy', () => {
     expect(res.imageUrl).toBe('data:image/jpeg;base64,ZmFrZQ==');
     expect(res.qaStatus).toBe('passed');
     expect(res.attemptsUsed).toBe(1);
+    const firstBody = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(firstBody.aspect_ratio).toBe('3:4');
+  });
+
+  it('supports custom aspectRatio and transparentFriendly prompt options', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ data: [{ b64_json: 'ZmFrZQ==', media_type: 'image/png' }] }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ choices: [{ message: { content: '{"hasErrors": false, "feedback": ""}' } }] }),
+          { status: 200 }
+        )
+      );
+
+    const res = await generateSlideImage(
+      'Draw an architecture flow',
+      { name: '', website: '' },
+      ['Flow'],
+      'sk-or-test',
+      'google/gemini-3.8-flash',
+      'google/gemini-3.1-flash-image-preview',
+      undefined,
+      { aspectRatio: '16:9', transparentFriendly: true }
+    );
+
+    expect(res.qaStatus).toBe('passed');
+    const firstBody = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(firstBody.aspect_ratio).toBe('16:9');
+    expect(firstBody.prompt).toContain('#FFFFFF');
+    expect(firstBody.prompt).toContain('zero drop shadows');
   });
 
   it('checks all 3 attempts and reports qaStatus=failed when attempt 3 still has errors', async () => {

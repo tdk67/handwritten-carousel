@@ -1,0 +1,17 @@
+{
+  "appName": "WhiteboardDeck",
+  "siteUrl": "https://handwritten-carousel.vercel.app",
+  "openRouter": {
+    "baseUrl": "https://openrouter.ai/api/v1",
+    "defaultTextModel": "google/gemini-3.8-flash",
+    "defaultImageModel": "google/gemini-3.1-flash-image-preview",
+    "requestTimeoutMs": 60000,
+    "imageTimeoutMs": 120000,
+    "maxRetries": 2,
+    "retryBaseDelayMs": 1000
+  },
+  "infographic": {
+    "defaultAspectRatio": "16:9",
+    "maxQaAttempts": 3
+  }
+}
